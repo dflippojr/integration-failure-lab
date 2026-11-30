@@ -120,11 +120,11 @@ test('rotating mid-flow keeps the partly configured form, focus and a working ru
   const { width, height } = page.viewportSize();
   await page.getByRole('button', { name: /^Free-form Pick/ }).click();
   const event = page.getByRole('combobox', { name: 'Event that times out', exact: true });
-  const retries = page.getByRole('combobox', { name: 'Retries', exact: true });
+  const retryLimitSelect = page.getByRole('combobox', { name: 'Retries', exact: true });
   await page.getByLabel('Downstream times out on', { exact: true }).check();
   await event.selectOption('ClaimAccepted');
   await page.getByRole('combobox', { name: 'Which attempts time out', exact: true }).selectOption('all');
-  await retries.selectOption('1');
+  await retryLimitSelect.selectOption('1');
   await event.focus();
   // A sentinel on window proves the document was never reloaded.
   await page.evaluate(() => { window.iflSameDocument = true; });
@@ -134,7 +134,7 @@ test('rotating mid-flow keeps the partly configured form, focus and a working ru
     await noOverflow(page);
     await expect(event).toHaveValue('ClaimAccepted');
     await expect(event).toBeFocused();
-    await expect(retries).toHaveValue('1');
+    await expect(retryLimitSelect).toHaveValue('1');
     expect(await page.evaluate(() => window.iflSameDocument)).toBe(true);
   }
   await page.getByRole('button', { name: 'Run', exact: true }).click();
