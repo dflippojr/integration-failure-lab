@@ -183,3 +183,56 @@ test('J6 guided scenario opens pre-filled in free-form, reruns with a safeguard,
   await expect(page.locator('select[name=retryLimit]')).toHaveValue('3');
   await expect(page.locator('select[name=backoff]')).toHaveValue('exponential');
 });
+
+test('J5 keyboard only: free-form controls in visual order, Space toggles, Enter runs, trace and guided chips reachable', async ({ page }) => {
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: /^Free-form Pick/ })).toBeFocused();
+  await page.keyboard.press('Enter');
+  const order = [
+    page.getByLabel('Downstream times out on', { exact: true }),
+    page.getByRole('combobox', { name: 'Event that times out', exact: true }),
+    page.getByRole('combobox', { name: 'Which attempts time out', exact: true }),
+    page.getByLabel('Ack lost for', { exact: true }),
+    page.getByRole('combobox', { name: 'Event whose ack is lost', exact: true }),
+    page.getByLabel('Delay', { exact: true }),
+    page.getByRole('combobox', { name: 'Event to delay', exact: true }),
+    page.getByLabel('Producer renames paidAmount on ClaimPaid', { exact: true }),
+    page.getByRole('combobox', { name: 'Retries', exact: true }),
+    page.getByRole('combobox', { name: 'Backoff', exact: true }),
+    page.getByLabel('Dead-letter queue', { exact: true }),
+    page.getByLabel('Idempotent consumer (dedupe on eventId)', { exact: true }),
+    page.getByLabel('Ordered consumer (buffer early events)', { exact: true }),
+    page.getByLabel('Validate the payload schema', { exact: true }),
+    page.getByRole('button', { name: 'Run', exact: true }),
+  ];
+  for (const [index, control] of order.entries()) {
+    if (index) await page.keyboard.press('Tab');
+    await expect(control).toBeFocused();
+    if (index === 3) await page.keyboard.press('Space');
+  }
+  await expect(page.getByLabel('Ack lost for', { exact: true })).toBeChecked();
+  // The retry limit is capped at 5 on both sides (#160), so the select offers 0 to 5.
+  await expect(page.getByRole('combobox', { name: 'Retries', exact: true }).locator('option')).toHaveText(['0', '1', '2', '3', '4', '5']);
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.ifl-final-state')).toBeVisible();
+  await expect(page.locator('.ifl-record tbody tr').nth(1).locator('td').last()).toHaveText('$240.00');
+  await expect(order.at(-1)).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('region', { name: 'Event trace', exact: true })).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(order.at(-1)).toBeFocused();
+
+  await order[0].focus();
+  await page.keyboard.press('Shift+Tab');
+  await expect(page.getByRole('button', { name: 'Switch to guided', exact: true })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: /^1a:/ })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Space');
+  await expect(page.getByRole('heading', { name: SCENARIOS[1].title, exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^1b:/ })).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Shift+Tab');
+  await expect(page.getByRole('button', { name: 'Switch to free-form', exact: true })).toBeFocused();
+});
