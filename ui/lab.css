@@ -16,6 +16,9 @@
   background: var(--ifl-panel);
   padding: var(--ifl-pad);
   color: var(--ifl-ink);
+  /* A word wider than its column wraps instead of overflowing: at a larger reader font size a long word such as
+     "acknowledgement" in a scenario title outgrows a phone-width column (#209). No effect where text already fits. */
+  overflow-wrap: break-word;
 }
 .ifl button { font: inherit; }
 .ifl-bar { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
