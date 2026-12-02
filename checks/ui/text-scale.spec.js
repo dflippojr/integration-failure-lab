@@ -92,3 +92,21 @@ test('at a 200% root every state reflows at 320/375/768/1440 without horizontal 
     }
   }
 });
+
+// Independent verifier, PR #212 round 1 (eea26ac): scenario 2a's heading overflowed at a 200% root.
+test('guided 2a reflows with a 200% root', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.goto('/');
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = '200%';
+  });
+  await page.getByRole('button', { name: /^Guided Walk/ }).click();
+  await page.getByRole('button', { name: /^2a:/ }).click();
+  await page.getByRole('button', {
+    name: 'Run scenario', exact: true,
+  }).click();
+  await expect(page.locator('.ifl-final-state')).toBeVisible();
+  await expect.poll(() => page.evaluate(
+    () => document.documentElement.scrollWidth <= innerWidth
+  )).toBe(true);
+});
