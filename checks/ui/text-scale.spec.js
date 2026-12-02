@@ -71,7 +71,24 @@ test('at a 200% root every state reflows at 320/375/768/1440 without horizontal 
       await page.setViewportSize({ width, height: 900 });
       await expect.poll(() => page.evaluate(() => innerWidth)).toBe(width);
       expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize)).toBe('32px');
-      await noOverflow(page, `${mode}${runName ? ' after run' : ''} at ${width}px`);
+      const label = `${mode}${runName ? ' after run' : ''} at ${width}px`;
+      await noOverflow(page, label);
+      // Overflow the page-wide check cannot see: text spilling out of a trace cell (over its neighbour), or a select
+      // wider than the controls pane it sits in.
+      await expect.poll(() => page.evaluate(() => {
+        const bad = [];
+        for (const cell of document.querySelectorAll('.ifl-trace li > *')) {
+          if (getComputedStyle(cell).display !== 'none' && cell.scrollWidth > cell.clientWidth + 1) bad.push('trace: ' + cell.textContent);
+        }
+        for (const select of document.querySelectorAll('.ifl select')) {
+          const pane = select.closest('.ifl-body');
+          if (!pane || !select.offsetParent) continue;
+          const s = select.getBoundingClientRect();
+          const p = pane.getBoundingClientRect();
+          if (s.right > p.right + 1 || s.left < p.left - 1) bad.push('select: ' + select.getAttribute('aria-label') + ' ' + select.value);
+        }
+        return bad;
+      }), label).toEqual([]);
     }
   }
 });
