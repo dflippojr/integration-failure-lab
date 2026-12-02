@@ -110,3 +110,33 @@ test('guided 2a reflows with a 200% root', async ({ page }) => {
     () => document.documentElement.scrollWidth <= innerWidth
   )).toBe(true);
 });
+
+// Every guided scenario, not only the first: titles, summaries, tags and results differ per scenario.
+for (const width of [320, 375]) {
+  test(`at a 200% root every guided scenario reflows at ${width}px before and after a run`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await setRoot(page, '200%');
+    await page.getByRole('button', { name: /^Guided Walk/ }).click();
+    const chips = page.locator('.ifl-chips button');
+    const count = await chips.count();
+    expect(count).toBe(12);
+    // When the page overflows, names the elements whose content is wider than their own box, so a failure says what to fix.
+    const overflowing = () => page.evaluate(() => {
+      if (document.documentElement.scrollWidth <= innerWidth) return [];
+      return [...document.querySelectorAll('.ifl *, main > h1')]
+        .filter(el => el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 1)
+        .map(el => `${el.tagName.toLowerCase()}.${el.className}: ${(el.textContent || '').trim().slice(0, 40)}`)
+        .slice(0, 5);
+    });
+    for (let i = 0; i < count; i++) {
+      const chip = chips.nth(i);
+      const id = (await chip.textContent()).trim();
+      await chip.click();
+      await expect(chip).toHaveAttribute('aria-current', 'step');
+      await expect.poll(overflowing, `${id} before run at ${width}px`).toEqual([]);
+      await page.getByRole('button', { name: 'Run scenario', exact: true }).click();
+      await expect(page.locator('.ifl-final-state')).toBeVisible();
+      await expect.poll(overflowing, `${id} after run at ${width}px`).toEqual([]);
+    }
+  });
+}
