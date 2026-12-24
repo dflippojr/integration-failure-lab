@@ -5,20 +5,26 @@
 import { run, claimEvents, DEFAULT_SAFEGUARDS } from './engine.js';
 import { SCENARIOS } from './scenarios.js';
 
-// What each safeguard is and does, whatever the case: `what` labels the choice, `how` explains it after a run.
+// What each safeguard is and does, whatever the case: `what` labels the choice, `how` explains it after a run, and `idle`
+// says why it had nothing to do when the run with it is the run without it. Retries always act on a lost message.
 const SAFEGUARDS = [
   { key: 'retryLimit', name: 'Retries', what: 'Send a message again when nobody acknowledges it.',
     how: 'Retries send an unacknowledged message again, waiting longer each time, which carries it over a short outage.' },
   { key: 'deadLetter', name: 'Dead-letter queue', what: 'Park a message that could not be delivered, where people can see it.',
-    how: 'A dead-letter queue keeps a message the queue gave up on instead of dropping it, so somebody can find it.' },
+    how: 'A dead-letter queue keeps a message the queue gave up on instead of dropping it, so somebody can find it.',
+    idle: 'Here the queue never gave up on a message.' },
   { key: 'idempotency', name: 'Idempotent consumer', what: 'Remember the ID of every message and skip one that was already handled.',
-    how: 'An idempotent consumer remembers message IDs and skips a repeat of one it has handled.' },
+    how: 'An idempotent consumer remembers message IDs and skips a repeat of one it has handled.',
+    idle: 'Here no message came back after it had been handled.' },
   { key: 'ordering', name: 'Ordered consumer', what: 'Apply messages by number: hold early ones back, skip old ones.',
-    how: 'An ordered consumer applies messages strictly by number: an early one waits for the gap to fill, and one it is already past is skipped.' },
-  { key: 'schemaValidation', name: 'Payload validation', what: 'Check that a message has the fields it needs, and reject it if not.',
-    how: 'Payload validation rejects a message without a usable amount at the door, instead of recording it as $0.00.' },
+    how: 'An ordered consumer applies messages strictly by number: an early one waits for the gap to fill, and one it is already past is skipped.',
+    idle: 'Here every message that got through arrived in order.' },
+  { key: 'schemaValidation', name: 'Payload validation', what: 'Check that the contents of a message have the fields they need, and reject it if not.',
+    how: 'Payload validation rejects a message without a usable amount at the door, instead of recording it as $0.00.',
+    idle: 'Here no payment without an amount got into the record.' },
   { key: 'replayAfterFix', name: 'Replay after a fix', what: 'Once the sender is fixed, send the parked messages again.',
-    how: 'A replay takes parked messages out of the dead-letter queue once the sender is fixed, and delivers them corrected.' },
+    how: 'A replay takes parked messages out of the dead-letter queue once the sender is fixed, and delivers them corrected.',
+    idle: 'Here no message was parked, so there was nothing to replay.' },
 ];
 const override = ({ key }) => ({ [key]: key === 'retryLimit' ? DEFAULT_SAFEGUARDS.retryLimit : true });
 
@@ -105,7 +111,7 @@ export function detective({ h, traceRow, traceBox, recordTable, recordRows, subH
 
     // Shows the run with this safeguard. said is the visitor's reading of the trace, or null when they asked for the answer.
     function answer(option, said) {
-      const { name, how, works, result } = option;
+      const { name, how, idle, works, result } = option;
       const same = JSON.stringify(result.trace) === JSON.stringify(before.trace);
       const right = said && said.holds(failures, before);
       const several = DIAGNOSES.filter(d => d.holds(failures, before)).length > 1;
@@ -116,7 +122,7 @@ export function detective({ h, traceRow, traceBox, recordTable, recordRows, subH
         ? [...Object.entries(failures).map(([kind, failure]) => CAUSES[kind](failure)), how,
           result.verdict.ok ? 'This time the record comes out right.' : 'Nothing on the list could get this record right, but now the failure is in plain sight and can be repaired.',
           others.length && `Also works here: ${others.join(', ')}.`]
-        : [how, same ? 'Here it makes no difference: the run went exactly as before.' : 'It changed the run, but another safeguard does more.'];
+        : [how, same ? `${idle} The run went exactly as before.` : `It changed the run, but not enough: ${result.verdict.problems.join('; ')}.`];
       const heading = subHeading(said ? (works ? 'Case solved: ' : 'Not this one: ') : 'The answer: ', name.toLowerCase());
       heading.setAttribute('tabindex', '-1');
       output.replaceChildren(heading,
@@ -146,7 +152,7 @@ export function detective({ h, traceRow, traceBox, recordTable, recordRows, subH
       },
     },
     choices('diagnosis', '1. What happened?', 'If several things went wrong, pick any one of them.', DIAGNOSES),
-    choices('safeguard', '2. Which one safeguard would have helped most?', 'Look for one that gets the record right. If none can, pick the one that at least makes the failure visible. Sometimes two work equally well.',
+    choices('safeguard', '2. Which one safeguard would have helped most?', 'Look for one that gets the record right. If none can, pick the one that at least makes the failure visible. Sometimes two work equally well. Already on: ' + (on.join(', ') || 'none') + '.',
       options.map(({ key, name, what }) => ({ key, name, text: what }))),
     h('div', { class: 'ifl-actions' }, h('button', { type: 'submit', class: 'button ifl-run' }, 'Test my answer ', h('span', { 'aria-hidden': 'true' }, '→'))));
 
@@ -160,9 +166,9 @@ export function detective({ h, traceRow, traceBox, recordTable, recordRows, subH
       h('div', { class: 'ifl-case' },
         h('div', {},
           h('p', { class: 'ifl-kicker' }, 'The final record'), table('Observed', before),
-          h('p', { class: 'ifl-kicker' }, 'The trace'), traceBox(evidence),
+          h('p', { class: 'ifl-kicker' }, 'The trace'),
           h('p', { class: 'ifl-note' }, 'Entries that would name the cause are hidden until the case is over. “seq” is a message’s number in line.'),
-          h('p', { class: 'ifl-note' }, 'Safeguards already on: ', on.join(', ') || 'none', '.')),
+          traceBox(evidence)),
         form));
     output.replaceChildren();
     output.hidden = true;

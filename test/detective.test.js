@@ -147,7 +147,23 @@ test('every wrong choice runs, shows its own outcome, says why, and still hides 
       assert.equal(page.find('.ifl-verdict-head').text, option.result.verdict.summary);
       assert.ok(output.text.includes(`$${(option.result.record.paidCents / 100).toFixed(2)}`));
       assert.equal(traces(page)[1].nodes.length, option.result.trace.length);
-      assert.ok(page.find('.ifl-lesson').text.startsWith(`Why: ${option.how} `));
+      const why = page.find('.ifl-lesson').text;
+      assert.ok(why.startsWith(`Why: ${option.how} `));
+      const { trace, dlq, record } = option.result;
+      if (JSON.stringify(trace) !== JSON.stringify(cases[i].before.trace)) {
+        for (const problem of option.result.verdict.problems) assert.ok(why.includes(problem), why);
+      } else {
+        // The reason it had nothing to do must be true of this run.
+        assert.ok(why.endsWith(`${option.idle} The run went exactly as before.`), why);
+        const arrivals = trace.filter(row => row.kind === 'apply').map(row => row.eventId);
+        assert.ok({
+          idempotency: () => new Set(arrivals).size === arrivals.length,
+          ordering: () => arrivals.join() === [...arrivals].sort().join(),
+          schemaValidation: () => record.paidCents > 0 || !arrivals.includes('E3'),
+          replayAfterFix: () => !dlq.length && !trace.some(row => row.kind === 'dead-letter'),
+          deadLetter: () => !trace.some(row => row.kind === 'drop'),
+        }[option.key](), `case ${i + 1}: ${option.idle}`);
+      }
       assert.equal(focused, output.nodes[0], 'the result heading takes the focus');
       assertNoSecret(page.root.html, `case ${i + 1} after ${option.key}`);
       assert.ok(page.find('.ifl-answer'));
