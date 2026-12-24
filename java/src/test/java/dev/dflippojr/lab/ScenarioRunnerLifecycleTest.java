@@ -22,6 +22,8 @@ import com.sun.net.httpserver.HttpServer;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.mock.env.MockEnvironment;
 
 /** Each case must end well inside the 30 s scenario limit, so the class timeout proves none waits for it. */
@@ -219,6 +221,15 @@ class ScenarioRunnerLifecycleTest {
                 .hasNoSuppressedExceptions());
         assertThat(harness.rejected).as("the stalled task's schedule was refused").hasValue(1);
         harness.assertStopped();
+    }
+
+    /** The limit follows lab.time-scale, so every accepted differential scale can finish its longest run (#218). */
+    @ParameterizedTest(name = "scale {0}: {1} s")
+    @CsvSource({"0.005, 30", "0.25, 30", "0.5, 60", "1, 120"})
+    void limitFollowsTheTimeScale(double timeScale, long seconds) {
+        LabProperties props = new LabProperties(null, null, timeScale, 0, 0, null, 0, 0, null, null, 0);
+        ScenarioRunner runner = new ScenarioRunner(new ClaimStore(), new RunContext(), props, new MockEnvironment());
+        assertThat(runner.scenarioLimit()).isEqualTo(Duration.ofSeconds(seconds));
     }
 
     /** A runner on a one-thread scheduler the test can observe, posting to a stub downstream. */

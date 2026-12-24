@@ -22,7 +22,8 @@ public record Scenario(String id, int order, String title, Failures failures, Sa
     // delay at lab.time-scale), whatever the scenario says, so it refuses any other value rather than run a different
     // delay from the engine's.
     static final int REORDER_DELAY_MS = (int) LabProperties.ENGINE_REORDER_DELAY_MS;
-    // The highest of the engine's RETRY_LIMITS: the most retries ScenarioRunner.scenarioLimit() can finish, so both sides refuse more.
+    // The highest of the engine's RETRY_LIMITS: the most retries that finish within ScenarioRunner.SCENARIO_LIMIT_MS, which
+    // ScenarioRunner.scenarioLimit() scales with the timings, so both sides refuse more.
     static final int MAX_RETRY_LIMIT = 5;
     // The on/off safeguards and their defaults, in engine.js DEFAULT_SAFEGUARDS order, which is the order they are checked in.
     static final List<Map.Entry<String, Boolean>> TOGGLES = List.of(Map.entry("idempotency", false), Map.entry("ordering", false),

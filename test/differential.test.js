@@ -229,8 +229,8 @@ describe('a differential run', () => {
   after(() => rmSync(out, { recursive: true, force: true }));
 
   // Stands in for the jar: answers with the engine's own outcomes, after letting the test tamper with them.
-  const fakeJava = (tamper = o => o) => (inFile, outFile, args) => {
-    assert.deepEqual(args, ['--lab.differential-workers=2']);
+  const fakeJava = (tamper = o => o, timing = []) => (inFile, outFile, args) => {
+    assert.deepEqual(args, ['--lab.differential-workers=2', ...timing]);
     const combos = JSON.parse(readFileSync(inFile, 'utf8'));
     writeFileSync(outFile, JSON.stringify(combos.map(c => ({ id: c.id, outcome: tamper(engineOutcome(c), c) }))));
   };
@@ -271,6 +271,16 @@ describe('a differential run', () => {
     const { ok, text } = run2({}, fakeJava((o, c) => (c.id === second.id ? { ...o, dlq: ['E9'] } : o)));
     assert.equal(ok, false);
     assert.ok(text.includes(`MISMATCH ${second.id} (differs in: dlq)`), text);
+  });
+
+  // #218: without its scale, the repro line of a mismatch at another scale ran at the default and passed.
+  test('the repro line of either group carries a scale other than the default', () => {
+    const only = [second.id, 'backoff-and-retry'];
+    const reproLines = (scale, timing) => run2({ only, scale }, fakeJava(o => ({ ...o, dlq: ['E9'] }), timing)).text
+      .split('\n').filter(line => line.startsWith('  repro: '));
+    const line = id => `  repro:       npm run differential -- --only ${id}`;
+    assert.deepEqual(reproLines(0.5, ['--lab.time-scale=0.5']), only.map(id => `${line(id)} --scale 0.5`));
+    assert.deepEqual(reproLines(TIME_SCALE, []), only.map(line));
   });
 
   test('fails on a known divergence that has gone, unless only a subset ran', () => {

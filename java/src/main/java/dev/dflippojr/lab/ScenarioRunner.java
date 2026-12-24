@@ -39,6 +39,13 @@ public class ScenarioRunner {
 
     private static final long QUIESCE_SECONDS = 5;
 
+    // How long a run may take in the engine's virtual ms. test/timing-contract.test.js reads this line and fails when a
+    // generated combination runs longer in the engine.
+    static final long SCENARIO_LIMIT_MS = 120_000;
+    // The floor in real ms, for the smallest scales, where HTTP and scheduling outweigh the timings, and for explicit
+    // lab.*-ms timings, which do not follow the scale.
+    static final long MIN_SCENARIO_LIMIT_MS = 30_000;
+
     /** How a run decides that a request timed out. */
     public enum Timeouts {
         /** When the read timeout really expires. Normal runs and the differential use this. */
@@ -155,9 +162,12 @@ public class ScenarioRunner {
     void delayHandedOver(long send, CompletableFuture<Boolean> release) {
     }
 
-    /** The overall bound for a run that neither settles every event nor fails. */
+    /**
+     * The overall bound for a run that neither settles every event nor fails: {@link #SCENARIO_LIMIT_MS} at
+     * {@code lab.time-scale}, 30 s at the default scale, and never less than that.
+     */
     Duration scenarioLimit() {
-        return Duration.ofSeconds(30);
+        return Duration.ofMillis(Math.max(MIN_SCENARIO_LIMIT_MS, LabProperties.scaled(SCENARIO_LIMIT_MS, props.timeScale())));
     }
 
     /**

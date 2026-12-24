@@ -6,7 +6,9 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { TIMING } from '../engine/engine.js';
+import { run, TIMING } from '../engine/engine.js';
+import { refusal } from '../engine/rules.js';
+import { combinations } from './differential/combos.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const recordings = readdirSync(join(root, 'executed')).filter(f => f.endsWith('.json') && f !== 'index.json').sort();
@@ -54,4 +56,15 @@ test('the expected timing block scales every engine timing and rounds like Java 
   });
   // 0.005 x 100 = 0.5 rounds up, as Java's Math.round does.
   assert.deepEqual(expectedTiming(0.005).sendAtMs, [0, 1, 1]);
+});
+
+// #218: the Java runner stops a run after its virtual limit at the run's scale. A combination longer than that could never
+// agree, whatever the scale, so the limit is read from the Java source and held to the longest engine run.
+test('the longest generated combination ends within the Java runner\'s virtual run limit', () => {
+  const source = readFileSync(join(root, 'java/src/main/java/dev/dflippojr/lab/ScenarioRunner.java'), 'utf8');
+  const limit = source.match(/\bSCENARIO_LIMIT_MS = ([\d_]+);/);
+  assert.ok(limit, 'ScenarioRunner.java declares SCENARIO_LIMIT_MS');
+  const runs = combinations().filter(c => !refusal(c)).map(c => ({ id: c.id, ms: run(c).trace.at(-1).t }));
+  const longest = runs.reduce((a, b) => (b.ms > a.ms ? b : a));
+  assert.ok(longest.ms <= Number(limit[1].replaceAll('_', '')), `${longest.id} takes ${longest.ms} virtual ms; the limit is ${limit[1]}`);
 });

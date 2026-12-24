@@ -91,13 +91,14 @@ export function loadKnown(path = KNOWN_PATH) {
   return known;
 }
 
-export function report({ explained, unexplained, stale }, total, write = console.log, noun = 'combinations') {
+export function report({ explained, unexplained, stale }, total, write = console.log, noun = 'combinations', scale = TIME_SCALE) {
+  const scaleArg = scale === TIME_SCALE ? '' : ` --scale ${scale}`;
   for (const m of unexplained) {
     write(`\nMISMATCH ${m.combination.id} (differs in: ${m.fields.join(', ')})`);
     write(`  combination: ${JSON.stringify({ failures: m.combination.failures, safeguards: m.combination.safeguards })}`);
     write(`  engine:      ${JSON.stringify(m.engine)}`);
     write(`  java:        ${JSON.stringify(m.java)}`);
-    write(`  repro:       npm run differential -- --only ${m.combination.id}`);
+    write(`  repro:       npm run differential -- --only ${m.combination.id}${scaleArg}`);
   }
   for (const { known, id } of stale) write(`\nSTALE ${id}: listed under ${known.issue} but both sides agree now; remove it from test/differential/known.json`);
   const perIssue = new Map();
@@ -164,8 +165,8 @@ export function differential({ only, workers = 4, scale = TIME_SCALE } = {},
   // A subset run cannot tell whether a known divergence is stale.
   if (only) result.stale = [];
   // known.json lists generated combinations only: a refusal case has no owner-decided divergence.
-  const ok = !selected.length || report(result, selected.length, write);
-  const casesOk = !selectedCases.length || report(compare(selectedCases, engine, java), selectedCases.length, write, 'refusal cases');
+  const ok = !selected.length || report(result, selected.length, write, 'combinations', scale);
+  const casesOk = !selectedCases.length || report(compare(selectedCases, engine, java), selectedCases.length, write, 'refusal cases', scale);
   return ok && casesOk;
 }
 

@@ -22,8 +22,8 @@ export const DEFAULT_SAFEGUARDS = Object.freeze({
   replayAfterFix: false,     // after the producer fix, replay each DLQ entry once, replayAfterMs after it was parked, with a fresh attempt count
 });
 
-// The retry limits a scenario may ask for, which Free-form offers. The Java runner gives a run 30 s of wall clock, so
-// both sides refuse what it could not finish (Scenario.MAX_RETRY_LIMIT).
+// The retry limits a scenario may ask for, which Free-form offers. The Java runner gives a run 120 s of virtual time
+// (ScenarioRunner.SCENARIO_LIMIT_MS), so both sides refuse what it could not finish (Scenario.MAX_RETRY_LIMIT).
 export const RETRY_LIMITS = Object.freeze([0, 1, 2, 3, 4, 5]);
 
 export const EVENT_TYPES = Object.freeze(['ClaimSubmitted', 'ClaimAccepted', 'ClaimPaid']);
