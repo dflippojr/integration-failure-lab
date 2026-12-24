@@ -21,6 +21,7 @@ class FakeElement {
   getAttribute(k) { return this.attributes[k] ?? null; }
   addEventListener(type, fn) { this.listeners[type] = fn; }
   append(...nodes) { this.children.push(...nodes); }
+  prepend(...nodes) { this.children.unshift(...nodes); }
   replaceChildren(...nodes) { this.children = nodes; }
   focus() { globalThis.__focused = this; }
   all() { return this.children.flatMap(c => (c instanceof FakeElement ? [c, ...c.all()] : [])); }
@@ -29,8 +30,9 @@ class FakeElement {
   text() { return this.children.map(c => (c instanceof FakeElement ? c.text() : String(c))).join(''); }
 }
 
-let mountLab, SCENARIOS, EXECUTED, RECORDING_IDS, describe, toFormValues, formScenario, scaleText;
-import { run, judge, DEFAULT_SAFEGUARDS, SAFEGUARD_CHANGES } from '../engine/engine.js';
+let mountLab, SCENARIOS, STORMS, EXECUTED, RECORDING_IDS, describe, toFormValues, formScenario, scaleText;
+import { judge, DEFAULT_SAFEGUARDS, SAFEGUARD_CHANGES } from '../engine/engine.js';
+import { run } from '../engine/overload.js';
 import { refusal } from '../engine/rules.js';
 import { failureSettings, safeguardToggles } from './differential/combos.mjs';
 import { canonical } from './differential/outcome.mjs';
@@ -43,6 +45,7 @@ before(async () => {
   register('./lab-loader.mjs', import.meta.url);
   ({ mountLab, describe, toFormValues, formScenario, scaleText } = await import('../ui/lab.js'));
   ({ SCENARIOS, RECORDING_IDS } = await import('../dist-test/scenarios.js'));
+  ({ STORMS } = await import('../dist-test/storm.js'));
   ({ EXECUTED } = await import('../dist-test/executed.js'));
   globalThis.__loadRecordings = () => EXECUTED;
 });
@@ -70,7 +73,7 @@ test('headingLevel option sets the scenario title level, clamped to 2-6', () => 
 
 test('scenario chips have descriptive accessible names that start with their visible text', () => {
   const chips = mount(undefined, 'guided').find(e => e.className === 'ifl-chip');
-  assert.equal(chips.length, 12);
+  assert.equal(chips.length, 14);
   for (const chip of chips) {
     const name = chip.getAttribute('aria-label');
     assert.ok(name.startsWith(`${chip.text()}: `), name);
@@ -227,6 +230,11 @@ const rootFor = mount => {
   return root;
 };
 const replayStatus = root => root.find(e => e.getAttribute('aria-label') === 'Replay status')[0];
+// 7a and 7b load the rest of themselves when they are opened, unless a visit did that already.
+async function scenarioReady(root) {
+  for (let turns = 0; !runButton(root) && turns < 1000; turns++) await new Promise(resolve => setImmediate(resolve));
+  assert.ok(runButton(root), replayStatus(root).text());
+}
 const runButton = root => root.find(e => e.className.includes('ifl-run'))[0];
 
 test('recordings load only on executed Run and are shared across reruns and mounts', async () => {
@@ -365,12 +373,13 @@ test('the recording note names the time scale in words', () => {
 });
 
 for (const motion of ['reduced', 'animated']) {
-  test(`all twelve recorded traces, records, verdicts and provenance survive ${motion} playback`, async () => {
+  test(`all fourteen recorded traces, records, verdicts and provenance survive ${motion} playback`, async () => {
     globalThis.__loadRecordings = () => EXECUTED;
     const check = async drain => {
       for (const scenario of SCENARIOS) {
         const root = mount(undefined, 'guided');
         chooseScenario(root, scenario.id.split('-')[0]);
+        await scenarioReady(root);
         chooseSource(root, 'exec');
         await clickRun(root);
         if (drain) drain();
@@ -453,13 +462,14 @@ function submitForm(root) {
 const tryButton = root => root.find(e => e.className === 'ifl-link ifl-try')[0];
 const FREE_FORM_DEFAULTS = { timeoutEvent: 'ClaimPaid', timeoutAttempts: 'first', duplicateEvent: 'ClaimPaid', reorderEvent: 'ClaimAccepted', retryLimit: '3', backoff: 'exponential', deadLetter: 'on' };
 
-test('Try this in Free-form shows for exactly the scenarios the form can express', () => {
+test('Try this in Free-form shows for exactly the scenarios the form can express', async () => {
   const shown = [];
   for (const scenario of SCENARIOS) {
     const root = mount(undefined, 'guided');
     chooseScenario(root, scenario.id.split('-')[0]);
+    await scenarioReady(root);
     const button = tryButton(root);
-    assert.equal(Boolean(button), toFormValues(scenario) !== null, scenario.id);
+    assert.equal(Boolean(button), toFormValues(STORMS[scenario.id] ?? scenario) !== null, scenario.id);
     if (button) {
       shown.push(scenario.id.split('-')[0]);
       assert.equal(button.tagName, 'BUTTON');
@@ -469,6 +479,31 @@ test('Try this in Free-form shows for exactly the scenarios the form can express
     }
   }
   assert.deepEqual(shown, ['1a', '1b', '1c', '2a', '2b', '3a', '3b', '4', '5a', '5b']);
+});
+
+test('7a and 7b show their failure and safeguards, and the spread alone turns the storm into a payment', async () => {
+  const seen = {};
+  for (const id of ['7a', '7b']) {
+    const root = mount(undefined, 'guided');
+    chooseScenario(root, id);
+    await scenarioReady(root);
+    const storm = Object.values(STORMS).find(s => s.id.startsWith(`${id}-`));
+    assert.equal(byClass(root, 'ifl-summary').text(), storm.summary);
+    assert.deepEqual(root.find(e => e.className === 'ifl-tag ifl-tag-fail').map(e => e.text()),
+      ['service down for half a second', '12 clients call at once', 'room for 3 requests at a time']);
+    chooseSource(root, 'sim');
+    clickRun(root);
+    const result = run(storm);
+    assertFinal(root, result);
+    // Every entry reads as a sentence: none falls back to its kind, and none is empty.
+    const rows = byClass(root, 'ifl-trace').children;
+    assert.deepEqual(rows.map(row => row.children[2].text()), result.trace.map(row => describe(row)));
+    for (const row of rows) assert.match(row.children[2].text(), /^\S+ .*\w/);
+    assert.ok(rows.some(row => row.children[2].text() === 'The service goes down'));
+    seen[id] = { ok: result.verdict.ok, guards: root.find(e => e.className === 'ifl-tag').map(e => e.text()) };
+  }
+  assert.deepEqual([seen['7a'].ok, seen['7b'].ok], [false, true]);
+  assert.deepEqual(seen['7b'].guards.filter(tag => !seen['7a'].guards.includes(tag)), ['retries spread out']);
 });
 
 test('scenarios with poison, replay after fix or another delay are not expressible', () => {
@@ -533,7 +568,7 @@ const PICK = ['trace', 'record', 'dlq', 'dropped', 'buffered'];
 const pick = result => Object.fromEntries(PICK.map(k => [k, result[k]]));
 
 test('every pre-filled Free-form run reproduces its guided simulation', () => {
-  for (const scenario of SCENARIOS.filter(s => toFormValues(s))) {
+  for (const scenario of SCENARIOS.filter(s => toFormValues(STORMS[s.id] ?? s))) {
     const root = mount(undefined, 'guided');
     chooseScenario(root, scenario.id.split('-')[0]);
     tryButton(root).listeners.click();

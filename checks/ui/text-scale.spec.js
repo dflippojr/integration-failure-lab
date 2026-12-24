@@ -119,7 +119,7 @@ for (const width of [320, 375]) {
     await page.getByRole('button', { name: /^Guided Walk/ }).click();
     const chips = page.locator('.ifl-chips button');
     const count = await chips.count();
-    expect(count).toBe(12);
+    expect(count).toBe(14);
     // When the page overflows, names the elements whose content is wider than their own box, so a failure says what to fix.
     const overflowing = () => page.evaluate(() => {
       if (document.documentElement.scrollWidth <= innerWidth) return [];

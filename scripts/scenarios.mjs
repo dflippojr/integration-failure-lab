@@ -16,7 +16,14 @@ const isStorm = scenario => scenario.failures?.overload != null;
 // The browser reads only these fields: expect is the test oracle and order is only the sort key.
 const shipped = ({ id, title, summary, failures, safeguards, lesson }) => ({ id, title, summary, failures, safeguards, lesson });
 
-export const stormScenarios = scenarios => Object.fromEntries(scenarios.filter(isStorm).map(s => [s.id, shipped(s)]));
+// The colours ui/lab.js gives the trace entries that only an overloaded service has.
+export const STORM_TONES = { outage: 'bad', overloaded: 'bad', refused: 'warn', recovered: 'good' };
+
+// tags: the failure as the page labels it. ui/lab.js words the other failures itself; here that would cost every visitor bytes.
+export const stormScenarios = scenarios => Object.fromEntries(scenarios.filter(isStorm).map(s => {
+  const { clients, capacity } = s.failures.overload;
+  return [s.id, { ...shipped(s), tags: ['service down for half a second', `${clients} clients call at once`, `room for ${capacity} requests at a time`] }];
+}));
 
 export function browserScenarios(scenarios) {
   scenarios.forEach(scenario => check(scenario, fileRefusal));

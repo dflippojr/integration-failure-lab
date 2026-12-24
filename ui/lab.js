@@ -132,14 +132,12 @@ export function describe(row, timeoutMs = TIMING.timeoutMs) {
     case 'release': return `${e} released from the buffer`;
     case 'replay': return `Operator replays ${e} from the dead-letter queue (${row.note})`;
     case 'reject': return `${e} rejected (${row.note})`;
-    case 'refused': return `${e} refused (${row.note})`;
-    // What the service does as a whole has no event: its note says it all.
-    default: return row.note ?? row.kind;
+    default: return row.note; // an overloaded service (engine/overload.js) words its entries itself
   }
 }
 
 const TONE = {
-  timeout: 'warn', 'retry-scheduled': 'warn', 'ack-lost': 'bad', 'dead-letter': 'bad', drop: 'bad', reject: 'bad', replay: 'guard', outage: 'bad', overloaded: 'bad', refused: 'warn', recovered: 'good',
+  timeout: 'warn', 'retry-scheduled': 'warn', 'ack-lost': 'bad', 'dead-letter': 'bad', drop: 'bad', reject: 'bad', replay: 'guard',
   apply: 'good', dedupe: 'guard', stale: 'guard', buffer: 'guard', release: 'guard',
 };
 
@@ -159,14 +157,14 @@ function failureTags(failures) {
   if (f.reorder) tags.push(`${f.reorder.event} delayed ${f.reorder.delayMs} ms`);
   if (f.poison) tags.push(`${f.poison.event}: amount shipped as text (poison message)`);
   if (f.schemaChange) tags.push(`${f.schemaChange.event}: paidAmount renamed`);
-  if (f.overload) tags.push(`short outage, then room for ${f.overload.capacity} requests at a time`, `${f.overload.clients} clients at once`);
   return tags.length ? tags : ['no failures'];
 }
 
 function guardTags(g) {
   const s = { ...DEFAULT_SAFEGUARDS, ...g };
   return [
-    s.retryLimit ? `${s.retryLimit} retries, ${s.backoff} backoff${s.jitterSeed ? ', randomly spread' : ''}` : 'no retries',
+    s.retryLimit ? `${s.retryLimit} retries, ${s.backoff} backoff` : 'no retries',
+    s.jitterSeed && 'retries spread out',
     s.deadLetter ? 'dead-letter queue' : 'no dead-letter queue',
     s.idempotency && 'idempotent consumer',
     s.ordering && 'ordered consumer',
@@ -231,7 +229,7 @@ export function mountLab(root, { headingLevel = 3, scenario } = {}) {
   function renderDetective(focus) {
     header.replaceChildren(h('p', { class: 'ifl-kicker' }, 'Detective'), modeSwitch());
     body.replaceChildren();
-    void whenLoaded('The cases', () => import('./detective.js'), ({ detective }) =>
+    void whenLoaded('cases', () => import('./detective.js'), ({ detective }) =>
       detective({ h, traceRow, traceBox, recordTable, recordRows, subHeading, level, body, output })(0, focus ? undefined : null),
     () => render(undefined, true), focus);
   }
@@ -242,7 +240,7 @@ export function mountLab(root, { headingLevel = 3, scenario } = {}) {
     const request = {};
     state.pending = request;
     status.hidden = false;
-    status.replaceChildren('Loading...');
+    status.replaceChildren(`Loading the ${what}...`);
     try {
       const module = await load();
       if (state.pending !== request) return;
@@ -251,8 +249,7 @@ export function mountLab(root, { headingLevel = 3, scenario } = {}) {
       state.pending = null;
     } catch {
       if (state.pending !== request) return;
-      status.hidden = false;
-      status.replaceChildren(what, ' could not be loaded. ', h('button', { type: 'button', onclick: again }, 'Try again'));
+      status.replaceChildren(`The ${what} could not be loaded. `, h('button', { type: 'button', onclick: again }, 'Try again'));
       if (focus) status.querySelector('button').focus();
     }
   }
@@ -264,25 +261,27 @@ export function mountLab(root, { headingLevel = 3, scenario } = {}) {
       h('p', { class: 'ifl-kicker' }, `Guided · scenario ${state.index + 1} of ${SCENARIOS.length}`),
       modeSwitch(),
     );
+    // Re-renders on scenario i and gives the focus to the first of these controls, or to the scenario's chip.
+    const go = (i, control = '.ifl-chip[aria-current]') => () => { state.index = i; render(); refocus(control, '.ifl-chip[aria-current]'); };
     const chips = h('div', { class: 'ifl-chips', role: 'group', 'aria-label': 'Scenarios' },
       SCENARIOS.map((sc, i) => h('button', {
         type: 'button', class: 'ifl-chip', 'aria-current': i === state.index ? 'step' : null,
         'aria-label': `${sc.id.split('-')[0]}: ${sc.title}`, title: sc.title,
-        onclick: () => { state.index = i; render(); refocus('.ifl-chip[aria-current]'); },
+        onclick: go(i),
       }, sc.id.split('-')[0])));
-    const step = (by, cls) => () => { state.index += by; render(); refocus(`.${cls}:not([disabled])`, '.ifl-chip[aria-current]'); };
-    const prev = h('button', { type: 'button', class: 'ifl-link ifl-prev', disabled: state.index === 0, onclick: step(-1, 'ifl-prev') }, '← Previous');
-    const next = h('button', { type: 'button', class: 'ifl-link ifl-next', disabled: state.index === SCENARIOS.length - 1, onclick: step(1, 'ifl-next') }, 'Next →');
+    const prev = h('button', { type: 'button', class: 'ifl-link ifl-prev', disabled: state.index === 0, onclick: go(state.index - 1, '.ifl-prev:not([disabled])') }, '← Previous');
+    const next = h('button', { type: 'button', class: 'ifl-link ifl-next', disabled: state.index === SCENARIOS.length - 1, onclick: go(state.index + 1, '.ifl-next:not([disabled])') }, 'Next →');
     const about = h('div');
     const actions = h('div', { class: 'ifl-actions' }, h('span', { class: 'ifl-nav' }, prev, next));
     body.replaceChildren(chips, h(`h${level}`, { class: 'ifl-title' }, s.title), about, actions);
     output.hidden = true;
-    if (s.failures) fillGuided(s, about, actions);
+    if (s.lesson) fillGuided(s, about, actions);
     // The rest of the scenario comes in around the chips and Previous/Next, which stay usable and keep the focus.
-    else void whenLoaded('This scenario', () => import('./storm.js'), loaded => {
+    else void whenLoaded('scenario', () => import('./storm.js'), loaded => {
       storm = loaded;
+      Object.assign(TONE, storm.TONES);
       fillGuided(storm.STORMS[s.id], about, actions);
-    }, () => { render(); refocus('.ifl-chip[aria-current]'); });
+    }, go(state.index));
   }
 
   function fillGuided(s, about, actions) {
@@ -290,7 +289,7 @@ export function mountLab(root, { headingLevel = 3, scenario } = {}) {
     about.append(
       h('p', { class: 'ifl-summary' }, s.summary),
       h('div', { class: 'ifl-tags' },
-        h('span', { class: 'ifl-tag-label' }, 'Failures'), failureTags(s.failures).map(t => h('span', { class: 'ifl-tag ifl-tag-fail' }, t))),
+        h('span', { class: 'ifl-tag-label' }, 'Failures'), (s.tags ?? failureTags(s.failures)).map(t => h('span', { class: 'ifl-tag ifl-tag-fail' }, t))),
       h('div', { class: 'ifl-tags' },
         h('span', { class: 'ifl-tag-label' }, 'Safeguards'), guardTags(s.safeguards).map(t => h('span', { class: 'ifl-tag' }, t))),
       sourceToggle(s.id) ?? '',
