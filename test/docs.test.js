@@ -1,7 +1,8 @@
 // Issue #199: the README repeats numbers that the code owns. These tests keep the README's copies equal to the source.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
+import { run } from '../engine/engine.js';
 import { combinations } from './differential/combos.mjs';
 
 const root = new URL('../', import.meta.url);
@@ -31,4 +32,27 @@ test('.nvmrc satisfies the engines.node floor', () => {
   const minimum = [floor[1], floor[2], floor[3] ?? 0].map(Number);
   const cmp = [0, 1, 2].map(i => pinned[i] - minimum[i]).find(d => d !== 0) ?? 0;
   assert.ok(cmp >= 0, `.nvmrc pins ${pinned.join('.')}, below the floor ${minimum.join('.')}`);
+});
+
+// #219: run() stopped validating with #196, but this sentence still said it refuses the scenario.
+test('SCENARIOS.md names where a scenario with both payload faults on one event is refused, and not run()', () => {
+  const sentences = read('docs/SCENARIOS.md').split(/(?<=\.)\s+/);
+  const at = sentences.findIndex(s => s.startsWith('A scenario that sets both on the same event'));
+  assert.notEqual(at, -1, 'docs/SCENARIOS.md has the sentence about both faults on the same event');
+  assert.match(sentences[at], /`refusal\(\)` in `engine\/rules\.js`/);
+  assert.match(sentences[at], /`Scenario\.fromMap` in Java/);
+  assert.doesNotMatch(sentences[at], /`run` in the engine/);
+  assert.match(sentences[at + 1], /^`run\(\)` itself does not check/);
+});
+
+// The same slip anywhere else: only refusal(), checkedRun() and Scenario.fromMap refuse a scenario, so a sentence that
+// names the engine's run next to a refusal must deny it. The first assertion ties the words to what run() does.
+test('no page says that run() refuses a scenario, and it does not', () => {
+  const both = { id: 'x', failures: { poison: { event: 'ClaimPaid' }, schemaChange: { event: 'ClaimPaid' } } };
+  assert.doesNotThrow(() => run(both));
+  const pages = ['README.md', 'AGENTS.md', ...readdirSync(new URL('docs/', root)).filter(f => f.endsWith('.md')).map(f => `docs/${f}`)];
+  const claims = pages.flatMap(page => read(page).split(/(?<=\.)\s+|\n{2,}/).map(sentence => ({ page, sentence })))
+    .filter(({ sentence }) => /`(?:engine\.)?run(?:\([^`]*\))?`/.test(sentence)
+      && /\b(?:refuse|reject|validate|throw|check)(?:s|es|ed)?\b/.test(sentence) && !/\b(?:not|no|never)\b|`checkedRun\(/.test(sentence));
+  assert.deepEqual(claims, []);
 });
