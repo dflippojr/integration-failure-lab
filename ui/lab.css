@@ -26,7 +26,7 @@
 .ifl-link { background: none; border: 0; padding: 0; color: var(--ifl-green); font-size: 0.8125rem; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
 .ifl-link[disabled] { color: var(--ifl-muted); opacity: .5; cursor: default; text-decoration: none; }
 
-.ifl-picker { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.ifl-picker { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: 16px; }
 .ifl-pick { text-align: left; background: var(--ifl-paper); border: 1px solid var(--ifl-line); border-radius: 8px; padding: 20px; cursor: pointer; color: inherit; }
 .ifl-pick:hover { border-color: var(--ifl-green); }
 .ifl-pick strong { display: block; font: 1.5rem var(--serif, Georgia, serif); margin-bottom: 8px; }
@@ -48,6 +48,7 @@
 .ifl-actions .button { margin-top: 0; }
 .ifl-try { margin-right: auto; } /* sits beside Run; Previous/Next stay at the far end */
 .ifl-nav { display: flex; gap: 18px; }
+.ifl-bar .ifl-nav { flex-wrap: wrap; gap: 8px 18px; }
 
 .ifl-form fieldset { border: 0; margin: 0 0 16px; padding: 0; min-width: 0; }
 .ifl-form legend { font: 600 0.625rem var(--mono, Consolas, monospace); letter-spacing: 1px; text-transform: uppercase; color: var(--ifl-muted); margin-bottom: 8px; padding: 0; }
@@ -115,6 +116,17 @@
 .ifl-compare ul { padding-left: 20px; }
 .ifl-compare td { overflow-wrap: anywhere; }
 
+/* Detective: the evidence above the questions, or beside them when the lab is wide (see the container query below). */
+.ifl-case > * { min-width: 0; }
+.ifl-case .ifl-form { margin-top: 22px; }
+.ifl-case .ifl-form .ifl-check { align-items: flex-start; }
+.ifl-case .ifl-check input { margin-top: 0.3em; flex-shrink: 0; }
+.ifl-case .ifl-record th { overflow-wrap: break-word; } /* keeps "applied" whole on a phone */
+.ifl-case legend + .ifl-note { margin: 0 0 10px; }
+.ifl-title:focus-visible, .ifl-output :is(h3, h4, h5, h6):focus-visible { outline: 2px solid var(--ifl-green); outline-offset: 4px; }
+.ifl-output > :is(h3, h4, h5, h6) { font: 1.375rem var(--serif, Georgia, serif); margin: 0 0 8px; }
+.ifl-output > .ifl-actions { margin-bottom: 22px; }
+
 /* Coarse pointers keep touch sizing when a phone rotates to a wide viewport.
    Narrow embeddings also get readable controls; desktop consoles stay compact. */
 @media (max-width: 640px), (pointer: coarse) {
@@ -136,6 +148,9 @@
    print keep the single column above, unchanged. */
 @media screen {
   @container ifl (min-width: 810px) {
+    .ifl-case { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 0 28px; }
+    .ifl-case .ifl-form { margin-top: 0; }
+
     .ifl-panes {
       display: grid;
       grid-template-columns: 376px minmax(0, 1fr);

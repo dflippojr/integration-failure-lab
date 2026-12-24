@@ -15,6 +15,15 @@ function loadRecordings() {
   return recordings;
 }
 
+let detectiveModule;
+function loadDetective() {
+  detectiveModule ??= import('./detective.js').catch(error => {
+    detectiveModule = null; // as with the recordings, a failed load can be retried
+    throw error;
+  });
+  return detectiveModule;
+}
+
 const MODE_KEY = 'ifl-mode';
 const SOURCE_KEY = 'ifl-source';
 const TIMEOUT_ATTEMPTS = { first: [1], two: [1, 2], all: 'all' };
@@ -138,6 +147,14 @@ const TONE = {
   apply: 'good', dedupe: 'guard', stale: 'guard', buffer: 'guard', release: 'guard',
 };
 
+// One trace entry. Detective passes its own text and tone while the entry is still hidden.
+const traceRow = (row, text = describe(row), tone = TONE[row.kind]) => h('li', { class: `ifl-${row.actor} ifl-${tone ?? 'plain'}` },
+  h('span', { class: 'ifl-t' }, secs(row.t)),
+  h('span', { class: 'ifl-actor' }, row.actor),
+  h('span', { class: 'ifl-msg' }, text));
+// The trace scrolls, so its container must be reachable and named for keyboard and screen reader users.
+const traceBox = (list, label = 'Event trace') => h('div', { class: 'ifl-trace-scroll', role: 'region', 'aria-label': label, tabindex: '0' }, list);
+
 function failureTags(failures) {
   const f = failures ?? {};
   const tags = [];
@@ -183,7 +200,7 @@ export function mountLab(root, { headingLevel = 3, scenario } = {}) {
   function setMode(mode, values) {
     state.mode = mode;
     savePref(MODE_KEY, mode);
-    render(values);
+    render(values, true);
     body.querySelector('button, input, select')?.focus();
   }
 
@@ -202,14 +219,34 @@ export function mountLab(root, { headingLevel = 3, scenario } = {}) {
     body.replaceChildren(h('div', { class: 'ifl-picker' },
       card('guided', 'Guided', `Walk through ${SCENARIOS.length} failures one at a time. Each shows what broke and which safeguard fixes it.`),
       card('free', 'Free-form', 'Pick the failures and the safeguards yourself, then see what happens to the claim.'),
+      card('detective', 'Detective', 'The claim record is wrong. Read the trace, say what happened and pick the safeguard that helps.'),
     ));
     output.hidden = true;
   }
 
   function modeSwitch() {
-    const other = state.mode === 'guided' ? 'free' : 'guided';
-    return h('button', { type: 'button', class: 'ifl-link', onclick: () => setMode(other) },
-      `Switch to ${other === 'guided' ? 'guided' : 'free-form'}`);
+    const others = Object.entries({ detective: 'detective', guided: 'guided', free: 'free-form' }).filter(([mode]) => mode !== state.mode);
+    return h('span', { class: 'ifl-nav' }, others.map(([mode, name]) =>
+      h('button', { type: 'button', class: 'ifl-link', onclick: () => setMode(mode) }, `Switch to ${name}`)));
+  }
+
+  // focus: the visitor chose the mode, so the case takes the focus once it is there. A page that opens in it does not.
+  async function renderDetective(focus) {
+    const request = {};
+    state.pending = request;
+    header.replaceChildren(h('p', { class: 'ifl-kicker' }, 'Detective'), modeSwitch());
+    body.replaceChildren();
+    status.hidden = false;
+    status.replaceChildren('Loading the cases...');
+    try {
+      const { detective } = await loadDetective();
+      if (state.pending !== request) return;
+      status.hidden = true;
+      detective({ h, describe, traceRow, traceBox, recordTable, recordRows, subHeading, level, body, output })(0, focus ? undefined : null);
+    } catch {
+      if (state.pending !== request) return;
+      status.replaceChildren('The cases could not be loaded. ', h('button', { type: 'button', onclick: () => render(undefined, true) }, 'Try again'));
+    }
   }
 
   function renderGuided() {
@@ -332,8 +369,7 @@ export function mountLab(root, { headingLevel = 3, scenario } = {}) {
     if (state.playing) clearInterval(state.playing);
     output.hidden = false;
     const list = h('ol', { class: 'ifl-trace' });
-    // The trace scrolls, so its container must be reachable and named for keyboard and screen reader users.
-    const scroller = h('div', { class: 'ifl-trace-scroll', role: 'region', 'aria-label': 'Event trace', tabindex: '0' }, list);
+    const scroller = traceBox(list);
     const counters = { attempts: 0, retries: 0, timeouts: 0, parked: 0 };
     const counterEls = Object.fromEntries(Object.keys(counters).map(k => [k, h('strong', {}, '0')]));
     const clock = h('span', { class: 'ifl-clock' }, '0 ms');
@@ -358,10 +394,7 @@ export function mountLab(root, { headingLevel = 3, scenario } = {}) {
       if (row.kind === 'dead-letter' || row.kind === 'drop') counters.parked++;
       for (const k of Object.keys(counters)) counterEls[k].textContent = counters[k];
       clock.textContent = secs(row.t);
-      list.append(h('li', { class: `ifl-${row.actor} ifl-${TONE[row.kind] ?? 'plain'}` },
-        h('span', { class: 'ifl-t' }, secs(row.t)),
-        h('span', { class: 'ifl-actor' }, row.actor),
-        h('span', { class: 'ifl-msg' }, describe(row, result.timing?.timeoutMs))));
+      list.append(traceRow(row, describe(row, result.timing?.timeoutMs)));
       scroller.scrollTop = scroller.scrollHeight;
     };
     const finish = () => {
@@ -454,7 +487,7 @@ export function mountLab(root, { headingLevel = 3, scenario } = {}) {
     return h('p', { class: 'ifl-lesson' }, h('strong', {}, 'Try: '), tips.join('; '), '.');
   }
 
-  function render(values) {
+  function render(values, focus) {
     state.pending = null;
     state.lastFree = null;
     status.hidden = true;
@@ -466,6 +499,7 @@ export function mountLab(root, { headingLevel = 3, scenario } = {}) {
     frame.className = state.mode === 'guided' || state.mode === 'free' ? 'ifl-console ifl-panes' : 'ifl-console';
     if (state.mode === 'guided') renderGuided();
     else if (state.mode === 'free') renderFree(values);
+    else if (state.mode === 'detective') renderDetective(focus);
     else renderPicker();
   }
 

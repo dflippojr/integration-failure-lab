@@ -1,9 +1,10 @@
-// Module hook for the UI tests. ui/lab.js imports its neighbours as they sit in the built bundle
+// Module hook for the UI tests. ui/lab.js and ui/detective.js import their neighbours as they sit in the built bundle
 // (./engine.js, ./scenarios.js, ./executed.js). Resolve them to engine/engine.js and the generated
 // modules in dist-test/ so the tests can import the source file.
 import { readFile } from 'node:fs/promises';
 
 const LAB = new URL('../ui/lab.js', import.meta.url).href;
+const DETECTIVE = new URL('../ui/detective.js', import.meta.url).href;
 const SIBLINGS = {
   './engine.js': new URL('../engine/engine.js', import.meta.url).href,
   './scenarios.js': new URL('../dist-test/scenarios.js', import.meta.url).href,
@@ -13,7 +14,7 @@ const SIBLINGS = {
 let request = 0;
 
 export async function resolve(specifier, context, nextResolve) {
-  if (context.parentURL === LAB && Object.hasOwn(SIBLINGS, specifier)) {
+  if ([LAB, DETECTIVE].includes(context.parentURL) && Object.hasOwn(SIBLINGS, specifier)) {
     const url = SIBLINGS[specifier] + (specifier === './executed.js' ? `?request=${++request}` : '');
     return { url, shortCircuit: true };
   }

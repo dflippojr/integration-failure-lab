@@ -9,7 +9,7 @@ const root = resolve(import.meta.dirname, '..');
 const data = join(root, '.ui-testing');
 const handle = join(data, 'instance.json');
 const origin = 'http://127.0.0.1:4193';
-const assets = ['index.html','lab.js','lab.css','engine.js','scenarios.js','executed.js','host.css'];
+const assets = ['index.html','lab.js','detective.js','lab.css','engine.js','scenarios.js','executed.js','host.css'];
 const command = process.argv[2];
 if (!['start', 'serve', 'stop'].includes(command) || process.argv.length !== 3) {
   throw new Error('Usage: node checks/ui-instance.mjs start|serve|stop (no endpoints or credentials accepted)');
@@ -110,7 +110,7 @@ if (command === 'stop') {
   server.listen(4193, '127.0.0.1', () => {
     try {
       mkdirSync(data); created = true;
-      for (const name of ['index.html','lab.js','lab.css','engine.js','scenarios.js','executed.js']) copyFileSync(join(root, 'dist', name), join(data, name));
+      for (const name of ['index.html','lab.js','detective.js','lab.css','engine.js','scenarios.js','executed.js']) copyFileSync(join(root, 'dist', name), join(data, name));
       // A host may supply theme tokens; exercise that public embedding interface without editing the app.
       const host = ':root { color-scheme: light; } @media (prefers-color-scheme: dark) { :root { color-scheme: dark; --paper:#18251f; --ink:#e5ece6; --green:#93cba4; --muted:#b1bdb3; --line:#46564a; --panel:#213128; --panel-2:#293c30; --warn:#e5c283; --bad:#f29f90; } body { background:var(--paper); color:var(--ink); } }';
       writeFileSync(join(data, 'host.css'), host);
