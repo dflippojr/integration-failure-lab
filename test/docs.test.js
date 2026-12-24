@@ -56,3 +56,9 @@ test('no page says that run() refuses a scenario, and it does not', () => {
       && /\b(?:refuse|reject|validate|throw|check)(?:s|es|ed)?\b/.test(sentence) && !/\b(?:not|no|never)\b|`checkedRun\(/.test(sentence));
   assert.deepEqual(claims, []);
 });
+
+// #220: two quirks the code keeps on purpose. test/engine.test.js shows that the first statement is true.
+test('SCENARIOS.md says payload faults only matter on ClaimPaid, and the README says very small scales are a smoke test', () => {
+  assert.match(read('docs/SCENARIOS.md'), /only have an effect on `ClaimPaid`, the one event with an amount\. On `ClaimSubmitted` and `ClaimAccepted` they are accepted and change nothing\./);
+  assert.match(readme, /0\.25 is the scale the checks use\. Very small scales are a smoke test only/);
+});

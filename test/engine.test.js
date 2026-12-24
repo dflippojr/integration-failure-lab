@@ -412,3 +412,16 @@ test('ordering is suggested when the dead-letter queue holds only an applied mes
   assert.equal(run(scenario).dlq.length, 1);
   assert.deepEqual(suggestSafeguards(scenario), [{ safeguard: 'ordering', value: true }]);
 });
+
+// #220, docs/SCENARIOS.md: both consumers read only the amount of a ClaimPaid, so these faults never fire.
+for (const fault of ['poison', 'schemaChange']) {
+  for (const event of ['ClaimSubmitted', 'ClaimAccepted']) {
+    test(`${fault} on ${event} is accepted and changes nothing`, () => {
+      const result = checkedRun({ failures: { [fault]: { event } } });
+      assert.equal(result.record.status, 'Paid');
+      assert.equal(result.record.paidCents, 12000);
+      assert.deepEqual(result.dlq, []);
+      assert.deepEqual(result.trace, checkedRun({}).trace);
+    });
+  }
+}
