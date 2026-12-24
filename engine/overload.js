@@ -17,6 +17,8 @@ import { run as simulate, backoffMs, EVENT_TYPES, TIMING } from './engine.js';
 
 export const SERVICE_MS = 80;
 export const RESTART_MS = 500;
+// The service's own rank among things that happen at the same moment: at the moment it is back up, it is up for whatever arrives.
+const SERVICE = 0;
 
 // The wait before a retry when retries are spread out: a whole number of ms from 0 up to, not including, the backoff.
 // A hash of the seed, the sender and the attempt rather than a stream of draws, so a wait does not depend on the order in
@@ -43,8 +45,6 @@ function overloaded({ event, clients, capacity }, { guards, at, log, receive, gi
 
   // A sender is one message and whoever sends it: the claim's events are senders 1 to 3, their seq, and the other clients
   // come after them. It is also the rank of everything the sender does, so ties go in the same order in both runtimes.
-  // The service itself has rank 0: at the moment it is back up, it is up for whatever arrives.
-  const SERVICE = 0;
 
   function goDown(t, kind, note) {
     down = true;
@@ -87,7 +87,7 @@ function overloaded({ event, clients, capacity }, { guards, at, log, receive, gi
 
   function finish(t, { e, attempt }) {
     if (e) {
-      receive(t, e);
+      receive(t, e); // cannot fail: an overload stands alone (engine/rules.js), so every payload here is good
       log(t, 'downstream', 'ack', e, { attempt });
     } else {
       served++;
