@@ -74,7 +74,8 @@ export function run(scenario, overrides = {}, network) {
   const log = (t, actor, kind, e, extra = {}) =>
     trace.push({ t, actor, kind, eventId: e?.eventId ?? null, eventType: e?.type ?? null, ...extra });
 
-  // Discrete-event loop; ties break by rank, then insertion order, so runs are reproducible.
+  // Discrete-event loop; ties break by rank, then insertion order, so runs are reproducible. A producer's step has its
+  // event's seq as rank, as in the Java runner (ScenarioRunner Step.ORDER); the engine's other steps have rank 0.
   const agenda = [];
   let order = 0;
   const at = (t, fn, rank = 0) => agenda.push({ t, rank, order: order++, fn });

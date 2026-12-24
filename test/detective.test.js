@@ -13,6 +13,7 @@ class El {
   setAttribute(k, v) { this.attrs[k] = String(v); if (k === 'hidden') this.hidden = true; }
   addEventListener(type, fn) { this.on[type] = fn; }
   append(...nodes) { this.nodes.push(...nodes); }
+  prepend(...nodes) { this.nodes.unshift(...nodes); }
   replaceChildren(...nodes) { this.nodes = nodes; }
   focus() { focused = this; }
   all() { return this.nodes.flatMap(n => (n instanceof El ? [n, ...n.all()] : [])); }
@@ -27,6 +28,7 @@ class El {
 }
 
 const { SCENARIOS } = await import('../dist/scenarios.js');
+const { STORMS } = await import('../dist/storm.js');
 let mountLab, detectiveCases, cases, stored;
 before(async () => {
   globalThis.Node = El;
@@ -40,7 +42,11 @@ before(async () => {
 });
 beforeEach(() => { stored = {}; focused = null; });
 
-const loaded = () => new Promise(resolve => setImmediate(() => setImmediate(resolve)));
+// The page's import of the cases has been answered: this one, asked for later, is answered after it.
+async function loaded() {
+  await import('../ui/detective.js');
+  await new Promise(resolve => setImmediate(() => setImmediate(resolve)));
+}
 async function open(index = 0) {
   const root = new El('div');
   const lab = mountLab(root);
@@ -96,7 +102,7 @@ test('a scenario that cannot go wrong, or has a failure Detective cannot explain
 
 // What only the simulator, or the scenario file, knows.
 const SECRETS = [
-  ...SCENARIOS.flatMap(({ id, title, summary, lesson }) => [id, title, summary, lesson]),
+  ...SCENARIOS.map(s => STORMS[s.id] ?? s).flatMap(({ id, title, summary, lesson }) => [id, title, summary, lesson]),
   'was lost', 'poison', 'schema:', 'retry limit', 'non-retryable', 'renamed', 'amountPaid', 'as text', 'held up', 'did not answer', 'overtook', 'took it for', 'Also works', 'Case solved',
 ];
 const assertNoSecret = (html, where) => {

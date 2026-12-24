@@ -15,14 +15,8 @@ function loadRecordings() {
   return recordings;
 }
 
-let detectiveModule;
-function loadDetective() {
-  detectiveModule ??= import('./detective.js').catch(error => {
-    detectiveModule = null; // as with the recordings, a failed load can be retried
-    throw error;
-  });
-  return detectiveModule;
-}
+// storm.js: the scenarios with an overloaded service, and the run() that plays them. Loads when one of them is opened.
+let storm;
 
 const MODE_KEY = 'ifl-mode';
 const SOURCE_KEY = 'ifl-source';
@@ -138,7 +132,7 @@ export function describe(row, timeoutMs = TIMING.timeoutMs) {
     case 'release': return `${e} released from the buffer`;
     case 'replay': return `Operator replays ${e} from the dead-letter queue (${row.note})`;
     case 'reject': return `${e} rejected (${row.note})`;
-    default: return `${row.kind} ${e ?? ''}`;
+    default: return row.note; // an overloaded service (engine/overload.js) words its entries itself
   }
 }
 
@@ -170,6 +164,7 @@ function guardTags(g) {
   const s = { ...DEFAULT_SAFEGUARDS, ...g };
   return [
     s.retryLimit ? `${s.retryLimit} retries, ${s.backoff} backoff` : 'no retries',
+    s.jitterSeed && 'retries spread out',
     s.deadLetter ? 'dead-letter queue' : 'no dead-letter queue',
     s.idempotency && 'idempotent consumer',
     s.ordering && 'ordered consumer',
@@ -231,64 +226,85 @@ export function mountLab(root, { headingLevel = 3, scenario } = {}) {
   }
 
   // focus: the visitor chose the mode, so the case takes the focus once it is there. A page that opens in it does not.
-  async function renderDetective(focus) {
-    const request = {};
-    state.pending = request;
+  function renderDetective(focus) {
     header.replaceChildren(h('p', { class: 'ifl-kicker' }, 'Detective'), modeSwitch());
     body.replaceChildren();
+    void whenLoaded('cases', () => import('./detective.js'), ({ detective }) =>
+      detective({ h, traceRow, traceBox, recordTable, recordRows, subHeading, level, body, output })(0, focus ? undefined : null),
+    () => render(undefined, true), focus);
+  }
+
+  // Loads a part of the lab that the first visit does not need and hands it to use(). Reports its own failure, with a
+  // button that calls again() (a failed import can be repeated). Leaving for something else meanwhile drops the request.
+  async function whenLoaded(what, load, use, again, focus) {
+    const request = {};
+    state.pending = request;
     status.hidden = false;
-    status.replaceChildren('Loading the cases...');
+    status.replaceChildren(`Loading the ${what}...`);
     try {
-      const { detective } = await loadDetective();
+      const module = await load();
       if (state.pending !== request) return;
       status.hidden = true;
-      detective({ h, traceRow, traceBox, recordTable, recordRows, subHeading, level, body, output })(0, focus ? undefined : null);
+      use(module);
       state.pending = null;
     } catch {
       if (state.pending !== request) return;
-      status.replaceChildren('The cases could not be loaded. ', h('button', { type: 'button', onclick: () => render(undefined, true) }, 'Try again'));
+      status.replaceChildren(`The ${what} could not be loaded. `, h('button', { type: 'button', onclick: again }, 'Try again'));
       if (focus) status.querySelector('button').focus();
     }
   }
 
   function renderGuided() {
-    const s = SCENARIOS[state.index];
+    const listed = SCENARIOS[state.index];
+    const s = storm?.STORMS[listed.id] ?? listed;
     header.replaceChildren(
       h('p', { class: 'ifl-kicker' }, `Guided · scenario ${state.index + 1} of ${SCENARIOS.length}`),
       modeSwitch(),
     );
+    // Re-renders on scenario i and gives the focus to the first of these controls, or to the scenario's chip.
+    const go = (i, control = '.ifl-chip[aria-current]') => () => { state.index = i; render(); refocus(control, '.ifl-chip[aria-current]'); };
     const chips = h('div', { class: 'ifl-chips', role: 'group', 'aria-label': 'Scenarios' },
       SCENARIOS.map((sc, i) => h('button', {
         type: 'button', class: 'ifl-chip', 'aria-current': i === state.index ? 'step' : null,
         'aria-label': `${sc.id.split('-')[0]}: ${sc.title}`, title: sc.title,
-        onclick: () => { state.index = i; render(); refocus('.ifl-chip[aria-current]'); },
+        onclick: go(i),
       }, sc.id.split('-')[0])));
+    const prev = h('button', { type: 'button', class: 'ifl-link ifl-prev', disabled: state.index === 0, onclick: go(state.index - 1, '.ifl-prev:not([disabled])') }, '← Previous');
+    const next = h('button', { type: 'button', class: 'ifl-link ifl-next', disabled: state.index === SCENARIOS.length - 1, onclick: go(state.index + 1, '.ifl-next:not([disabled])') }, 'Next →');
+    const about = h('div');
+    const actions = h('div', { class: 'ifl-actions' }, h('span', { class: 'ifl-nav' }, prev, next));
+    body.replaceChildren(chips, h(`h${level}`, { class: 'ifl-title' }, s.title), about, actions);
+    output.hidden = true;
+    if (s.lesson) fillGuided(s, about, actions);
+    // The rest of the scenario comes in around the chips and Previous/Next, which stay usable and keep the focus.
+    else void whenLoaded('scenario', () => import('./storm.js'), loaded => {
+      storm = loaded;
+      Object.assign(TONE, storm.TONES);
+      fillGuided(storm.STORMS[s.id], about, actions);
+    }, go(state.index));
+  }
+
+  function fillGuided(s, about, actions) {
     const values = toFormValues(s);
-    const step = (by, cls) => () => { state.index += by; render(); refocus(`.${cls}:not([disabled])`, '.ifl-chip[aria-current]'); };
-    const prev = h('button', { type: 'button', class: 'ifl-link ifl-prev', disabled: state.index === 0, onclick: step(-1, 'ifl-prev') }, '← Previous');
-    const next = h('button', { type: 'button', class: 'ifl-link ifl-next', disabled: state.index === SCENARIOS.length - 1, onclick: step(1, 'ifl-next') }, 'Next →');
-    body.replaceChildren(
-      chips,
-      h(`h${level}`, { class: 'ifl-title' }, s.title),
+    about.append(
       h('p', { class: 'ifl-summary' }, s.summary),
       h('div', { class: 'ifl-tags' },
-        h('span', { class: 'ifl-tag-label' }, 'Failures'), failureTags(s.failures).map(t => h('span', { class: 'ifl-tag ifl-tag-fail' }, t))),
+        h('span', { class: 'ifl-tag-label' }, 'Failures'), (s.tags ?? failureTags(s.failures)).map(t => h('span', { class: 'ifl-tag ifl-tag-fail' }, t))),
       h('div', { class: 'ifl-tags' },
         h('span', { class: 'ifl-tag-label' }, 'Safeguards'), guardTags(s.safeguards).map(t => h('span', { class: 'ifl-tag' }, t))),
-      sourceToggle(s.id),
-      h('div', { class: 'ifl-actions' },
-        h('button', { type: 'button', class: 'button ifl-run', onclick: () => runGuided(s) },
-          state.source === 'exec' && RECORDING_IDS.includes(s.id) ? 'Replay real run ' : 'Run scenario ', h('span', { 'aria-hidden': 'true' }, '→')),
-        values && h('button', { type: 'button', class: 'ifl-link ifl-try', onclick: () => setMode('free', values) }, 'Try this in Free-form'),
-        h('span', { class: 'ifl-nav' }, prev, next)),
+      sourceToggle(s.id) ?? '',
     );
-    output.hidden = true;
+    actions.prepend(
+      h('button', { type: 'button', class: 'button ifl-run', onclick: () => runGuided(s) },
+        state.source === 'exec' && RECORDING_IDS.includes(s.id) ? 'Replay real run ' : 'Run scenario ', h('span', { 'aria-hidden': 'true' }, '→')),
+      values ? h('button', { type: 'button', class: 'ifl-link ifl-try', onclick: () => setMode('free', values) }, 'Try this in Free-form') : '',
+    );
   }
 
   async function runGuided(s) {
     if (state.pending) return;
     if (state.source !== 'exec' || !RECORDING_IDS.includes(s.id)) {
-      play(run(s), s.lesson, SIM_NOTE);
+      play((storm ?? { run }).run(s), s.lesson, SIM_NOTE);
       return;
     }
     const request = {};
@@ -501,7 +517,7 @@ export function mountLab(root, { headingLevel = 3, scenario } = {}) {
     frame.className = state.mode === 'guided' || state.mode === 'free' ? 'ifl-console ifl-panes' : 'ifl-console';
     if (state.mode === 'guided') renderGuided();
     else if (state.mode === 'free') renderFree(values);
-    else if (state.mode === 'detective') void renderDetective(focus); // reports its own failure
+    else if (state.mode === 'detective') renderDetective(focus);
     else renderPicker();
   }
 

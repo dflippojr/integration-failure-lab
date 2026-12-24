@@ -1,5 +1,5 @@
 // Module hook for the UI tests. ui/lab.js and ui/detective.js import their neighbours as they sit in the built bundle
-// (./engine.js, ./scenarios.js, ./executed.js). Resolve them to engine/engine.js and the generated
+// (./engine.js, ./scenarios.js, ./executed.js, ./storm.js). Resolve them to engine/engine.js and the generated
 // modules in dist-test/ so the tests can import the source file.
 import { readFile } from 'node:fs/promises';
 
@@ -9,12 +9,13 @@ const SIBLINGS = {
   './engine.js': new URL('../engine/engine.js', import.meta.url).href,
   './scenarios.js': new URL('../dist-test/scenarios.js', import.meta.url).href,
   './executed.js': new URL('../dist-test/executed.js', import.meta.url).href,
+  './storm.js': new URL('../dist-test/storm.js', import.meta.url).href,
 };
 
 // built: another folder to take the generated modules from. test/detective.test.js reads dist/, because test/ui.test.js
 // rewrites dist-test/ and test files run side by side.
 export function initialize({ built } = {}) {
-  if (built) for (const name of ['./scenarios.js', './executed.js']) SIBLINGS[name] = new URL(name, new URL(built, import.meta.url)).href;
+  if (built) for (const name of ['./scenarios.js', './executed.js', './storm.js']) SIBLINGS[name] = new URL(name, new URL(built, import.meta.url)).href;
 }
 
 let request = 0;

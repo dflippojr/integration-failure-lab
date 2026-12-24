@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { SCENARIOS } from '../../dist/scenarios.js';
-import { run } from '../../engine/engine.js';
+import { STORMS } from '../../dist/storm.js';
+import { run } from '../../engine/overload.js';
 
 // Each test gets a fresh browser context. Only mode/source preferences persist;
 // scenario selection, form settings and results intentionally reset on reload.
@@ -38,7 +39,7 @@ test('J1 keyboard selection, navigation endpoints, focus and persistent mode', a
   await page.getByRole('button', { name: /Next/ }).click();
   await expect(page.getByRole('heading', { name: SCENARIOS[1].title, exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: /Next/ })).toBeFocused();
-  await page.getByRole('button', { name: /^6b:/ }).click();
+  await page.getByRole('button', { name: /^7b:/ }).click();
   await expect(page.getByRole('button', { name: /Next/ })).toBeDisabled();
   await page.getByRole('button', { name: 'Switch to free-form', exact: true }).click();
   await page.reload();
@@ -53,7 +54,7 @@ test('J2 all guided scenarios expose their verdict, claim record and final queue
     await expect(page.locator('.ifl-output')).toBeHidden();
     await page.getByRole('button', { name: 'Run scenario', exact: true }).click();
     await completed(page);
-    const result = run(scenario);
+    const result = run(STORMS[scenario.id] ?? scenario);
     await expect(page.locator('.ifl-verdict-head')).toHaveText(result.verdict.summary);
     const rows = page.locator('.ifl-record tbody tr');
     await expect(rows.nth(0).locator('td').last()).toHaveText(result.record.status ?? '—');

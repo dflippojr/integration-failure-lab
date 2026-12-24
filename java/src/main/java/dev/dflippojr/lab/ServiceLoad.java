@@ -14,6 +14,9 @@ import java.util.Map;
  * <p>The clock is the run's timeline ({@link RunContext.Gate#now}), in microseconds, so a slow machine cannot make two
  * requests meet that miss each other in the engine. The requests themselves are real: each is an HTTP request the
  * controller holds open while the service works on it.
+ *
+ * <p>These methods call the gate, which takes the run's timeline lock, while they hold their own. That cannot deadlock as
+ * long as the timeline runs its steps outside its lock, which it does ({@code ScenarioRunner.Delivery#drain}).
  */
 final class ServiceLoad {
 

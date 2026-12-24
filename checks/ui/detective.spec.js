@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { SCENARIOS } from '../../dist/scenarios.js';
+import { STORMS } from '../../dist/storm.js';
 import { run } from '../../engine/engine.js';
 
 // Detective (#231) in real browsers. test/detective.test.js covers every case and choice; this covers what needs a browser:
@@ -29,7 +30,7 @@ test('nothing in the page, its address, title, storage or accessibility tree giv
   const cases = page.getByRole('group', { name: 'Cases', exact: true }).getByRole('button');
   await expect(heading(page, /^Case 1 of /)).toBeVisible();
   expect(await cases.count()).toBeGreaterThanOrEqual(6);
-  const secrets = [...SCENARIOS.flatMap(({ id, title, summary, lesson }) => [id, title, summary, lesson]),
+  const secrets = [...SCENARIOS.map(s => STORMS[s.id] ?? s).flatMap(({ id, title, summary, lesson }) => [id, title, summary, lesson]),
     'was lost', 'poison', 'retry limit', 'renamed', 'amountPaid', 'as text', 'held up', 'did not answer', 'Also works'].map(s => s.toLowerCase());
   for (let i = 0; i < await cases.count(); i++) {
     await cases.nth(i).click();

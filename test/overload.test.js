@@ -6,7 +6,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { EXPECTED_RECORD, TIMING } from '../engine/engine.js';
 import { run, spreadMs, RESTART_MS } from '../engine/overload.js';
 import { refusal, JITTER_ALONE_RULE, MAX_CLIENTS, OVERLOAD_ALONE_RULE } from '../engine/rules.js';
-import { browserScenarios } from '../scripts/scenarios.mjs';
+import { browserScenarios, stormScenarios } from '../scripts/scenarios.mjs';
 
 const read = path => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
 const inStep = read('../scenarios/7a-retry-storm.json');
@@ -74,7 +74,7 @@ test('the same seed gives the same trace, and another seed another one', () => {
   assert.notDeepEqual(run(spreadOut, { jitterSeed: 233 }).trace, run(spreadOut).trace);
 });
 
-// ScenarioTest.spreadIsTheEngines reads the same table.
+// OverloadTest.spreadIsTheEngines (Java) reads the same table.
 test('the spread of a retry is the one recorded for both runtimes, below its backoff, and even', () => {
   for (const { seed, sender, attempt, backoff, wait } of read('./differential/spread.json')) {
     assert.equal(spreadMs(seed, sender, attempt, backoff), wait, JSON.stringify({ seed, sender, attempt, backoff }));
@@ -127,8 +127,10 @@ test('the twelve scenarios before #232 give the traces and verdicts they gave', 
   assert.deepEqual(now, before);
 });
 
-test('the page leaves out only the scenarios with an overloaded service, after checking them', () => {
+test('the first load lists a scenario with an overloaded service by id and title only, after checking it', () => {
   const one = { id: 'one', title: 'T', summary: 'S', lesson: 'L', failures: {}, safeguards: {} };
-  assert.deepEqual(browserScenarios([one, inStep, spreadOut]).map(s => s.id), ['one']);
+  assert.deepEqual(browserScenarios([one, inStep, spreadOut]), [one, { id: inStep.id, title: inStep.title }, { id: spreadOut.id, title: spreadOut.title }]);
+  const { id, title, summary, failures, safeguards, lesson } = inStep;
+  assert.deepEqual(stormScenarios([one, inStep]), { [id]: { id, title, summary, failures, safeguards, lesson, tags: ['service down for half a second', '12 clients call at once', 'room for 3 requests at a time'] } });
   assert.throws(() => browserScenarios([one, { ...inStep, safeguards: { jitterSeed: 0 } }]), /Scenario 7a-retry-storm: Unsupported safeguards\.jitterSeed/);
 });

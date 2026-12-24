@@ -9,10 +9,9 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { judge } from '../engine/engine.js';
-import { onPage } from '../scripts/scenarios.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const GENERATED = ['engine.js', 'lab.js', 'lab.css', 'scenarios.js', 'executed.js', 'detective.js'];
+const GENERATED = ['engine.js', 'lab.js', 'lab.css', 'scenarios.js', 'executed.js', 'detective.js', 'storm.js'];
 const norm = s => s.replace(/\r\n/g, '\n');
 const readJson = (...p) => JSON.parse(readFileSync(join(root, ...p), 'utf8'));
 const scenarios = readdirSync(join(root, 'scenarios')).filter(f => f.endsWith('.json'))
@@ -29,7 +28,8 @@ for (const recording of recordings) {
 const stripStamps = s => s.replace(/"?generatedAt"?:\s*"[^"]*"/g, 'generatedAt:""');
 // The build resolves esbuild from its own checkout, so private copies link this repo's node_modules.
 const linkModules = dir => symlinkSync(join(root, 'node_modules'), join(dir, 'node_modules'), 'junction');
-const recordingIds = generated => JSON.parse(generated.match(/\bRECORDING_IDS\s*=\s*(\[.*?\])/)[1]);
+// The module's own value: it may derive the ids from its scenarios instead of listing them.
+const recordingIds = async generated => (await import(`data:text/javascript,${encodeURIComponent(generated)}`)).RECORDING_IDS;
 
 let tmp;
 before(() => {
@@ -63,13 +63,17 @@ test('dist/build.json is generated, git-ignored and never committed', () => {
 
 test('generated SCENARIOS carry only the browser fields, in order sequence', async () => {
   const { SCENARIOS } = await import('../dist/scenarios.js');
+  const { STORMS } = await import('../dist/storm.js');
   const BROWSER_KEYS = ['id', 'title', 'summary', 'failures', 'safeguards', 'lesson'];
-  const bySequence = scenarios.map(({ data }) => data).filter(onPage).sort((a, b) => a.order - b.order);
-  // 7a and 7b wait for the page part of #232; nothing else may be left out.
-  assert.deepEqual(scenarios.map(({ data }) => data).filter(s => !onPage(s)).map(s => s.id), ['7a-retry-storm', '7b-retry-storm-jitter']);
-  assert.deepEqual(SCENARIOS.map(scenario => Object.keys(scenario)), bySequence.map(() => BROWSER_KEYS));
+  const bySequence = scenarios.map(({ data }) => data).sort((a, b) => a.order - b.order);
+  // The first load lists 7a and 7b by id and title only; storm.js has them whole, with the tags the page shows (#232).
+  assert.deepEqual(Object.keys(STORMS), ['7a-retry-storm', '7b-retry-storm-jitter']);
+  assert.deepEqual(SCENARIOS.map(scenario => Object.keys(scenario)), bySequence.map(({ id }) => (STORMS[id] ? ['id', 'title'] : BROWSER_KEYS)));
   for (const [i, { id, title, summary, failures, safeguards, lesson }] of bySequence.entries()) {
-    assert.deepEqual(SCENARIOS[i], { id, title, summary, failures, safeguards, lesson });
+    const { tags, ...whole } = STORMS[id] ?? SCENARIOS[i];
+    assert.deepEqual(whole, { id, title, summary, failures, safeguards, lesson });
+    assert.equal(SCENARIOS[i].title, title);
+    assert.equal(tags?.length, STORMS[id] && 3);
   }
 });
 
@@ -152,16 +156,15 @@ test('recorded replay rejects wrong-order, duplicate and missing applied events 
   }
 });
 
-test('recording manifest contains exactly the actual recording keys', () => {
+test('recording manifest contains exactly the actual recording keys', async () => {
   const generated = readFileSync(join(tmp, 'dist', 'scenarios.js'), 'utf8');
-  const ids = recordingIds(generated);
-  const offPage = scenarios.map(({ data }) => data).filter(s => !onPage(s)).map(s => s.id);
-  const recordedIds = recordings.map(({ data }) => data.scenarioId).filter(id => !offPage.includes(id));
+  const ids = await recordingIds(generated);
+  const recordedIds = recordings.map(({ data }) => data.scenarioId);
   assert.deepEqual(ids.sort(), recordedIds.sort());
   assert.ok(!generated.includes('generatedAt'), 'manifest must not contain recording bodies');
 });
 
-test('manifest follows recording keys when a future scenario has no recording', () => {
+test('manifest follows recording keys when a future scenario has no recording', async () => {
   const recording = readdirSync(join(tmp, 'executed')).find(f => f.endsWith('.json') && f !== 'index.json');
   const id = JSON.parse(readFileSync(join(tmp, 'executed', recording), 'utf8')).scenarioId;
   // Delete only the named recording in this test-owned private copy.
@@ -169,8 +172,8 @@ test('manifest follows recording keys when a future scenario has no recording', 
   const built = spawnSync(process.execPath, [join(tmp, 'scripts', 'build.mjs'), 'dist'], { encoding: 'utf8' });
   assert.equal(built.status, 0, built.stderr);
   const generated = readFileSync(join(tmp, 'dist', 'scenarios.js'), 'utf8');
-  const ids = recordingIds(generated);
-  assert.equal(ids.length, 11);
+  const ids = await recordingIds(generated);
+  assert.equal(ids.length, 13);
   assert.ok(!ids.includes(id));
   assert.ok(generated.includes(id), 'the unrecorded scenario remains available to simulate');
 });
@@ -207,6 +210,11 @@ test('initial static UI graph excludes recordings and stays within the minified 
   // Issue #182 pinned that version in .nvmrc, which every setup-node step reads, so a Node release can't move it.
   assert.ok(bytes.reduce((sum, b) => sum + b.length, 0) < 28600);
   assert.ok(bytes.reduce((sum, b) => sum + gzipSync(b, { level: 9 }).length, 0) < 11100);
+});
+
+// #232: an overloaded service loads only when a visitor opens 7a or 7b (the static graph above excludes it).
+test('the overloaded service stays outside the initial graph', () => {
+  assert.match(readFileSync(join(root, 'dist', 'lab.js'), 'utf8'), /import\("\.\/storm\.js"\)/);
 });
 
 // #231: Detective loads only when it is opened (the static graph above excludes it) and may add 12 kB to the page.
