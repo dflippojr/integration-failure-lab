@@ -44,7 +44,7 @@ final class ServiceLoad {
 
     /** The outage the scenario starts with: the service is down for the restart time from now. */
     synchronized void outage() {
-        goDown("outage", "the service is down");
+        goDown("outage", "The service goes down");
     }
 
     private void goDown(String kind, String note) {
@@ -56,7 +56,7 @@ final class ServiceLoad {
 
     private synchronized void recover() {
         down = false;
-        trace.log("downstream", "recovered", null, "note", "back up after refusing " + refused + " request" + (refused == 1 ? "" : "s"));
+        trace.log("downstream", "recovered", null, "note", "The service is back up, after refusing " + refused + " request" + (refused == 1 ? "" : "s"));
     }
 
     /** A request has reached the service. True when there is room for it; false when it is refused. */
@@ -80,12 +80,12 @@ final class ServiceLoad {
     synchronized void refused(ClaimEvent event, int attempt) {
         refused++;
         if (event.ofTheClaim()) {
-            trace.log("downstream", "refused", event, "attempt", attempt, "note", "503: the service is down");
+            trace.log("downstream", "refused", event, "attempt", attempt, "note", event.type() + " refused with a 503: the service is down");
         }
     }
 
     synchronized void servedAnotherClient() {
         served++;
-        trace.log("downstream", "served", null, "note", "another client got through, " + served + " of " + (overload.clients() - 1));
+        trace.log("downstream", "served", null, "note", "Another client got through, " + served + " of " + (overload.clients() - 1));
     }
 }
