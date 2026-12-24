@@ -247,7 +247,7 @@ public record Scenario(String id, int order, String title, Failures failures, Sa
         Object overload = f.get("overload");
         if (overload != null) {
             Object clients = field(overload, "clients");
-            if (!(wholeNumberUpTo(clients, MAX_CLIENTS) && ((Number) clients).intValue() >= 2)) {
+            if (!(clients instanceof Number n && wholeNumberUpTo(n, MAX_CLIENTS) && n.intValue() >= 2)) {
                 return unsupported("failures.overload.clients", clients, "a whole number from 2 to " + MAX_CLIENTS);
             }
             if (!wholeNumberUpTo(field(overload, "capacity"), MAX_CLIENTS)) {
@@ -318,8 +318,8 @@ public record Scenario(String id, int order, String title, Failures failures, Sa
     }
 
     private static Overload overloadOf(Object failure) {
-        return failure == null ? null : new Overload(eventOf(failure),
-                ((Number) field(failure, "clients")).intValue(), ((Number) field(failure, "capacity")).intValue());
+        return field(failure, "clients") instanceof Number clients && field(failure, "capacity") instanceof Number capacity
+                ? new Overload(eventOf(failure), clients.intValue(), capacity.intValue()) : null;
     }
 
     @SuppressWarnings("unchecked")
