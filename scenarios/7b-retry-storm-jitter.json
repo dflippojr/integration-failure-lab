@@ -1,0 +1,28 @@
+{
+  "id": "7b-retry-storm-jitter",
+  "order": 14,
+  "title": "Retry storm, retries spread out",
+  "summary": "Same outage and same 12 clients, but each one waits a random part of the backoff before it tries again.",
+  "failures": {
+    "overload": {
+      "event": "ClaimPaid",
+      "clients": 12,
+      "capacity": 3
+    }
+  },
+  "safeguards": {
+    "retryLimit": 3,
+    "backoff": "exponential",
+    "jitterSeed": 232
+  },
+  "lesson": "Random spread (jitter) turns one big wave into a trickle the service can handle. It costs nothing, but it only lowers the odds of a pile-up: it does not rule one out.",
+  "expect": {
+    "ok": true,
+    "visible": false,
+    "dlq": [],
+    "record": {
+      "status": "Paid",
+      "paidCents": 12000
+    }
+  }
+}

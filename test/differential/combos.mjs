@@ -1,7 +1,7 @@
 // Combinations for differential testing, covering Free-form and the poison failure and replayAfterFix that
 // Guided scenarios reach: each failure setting under each single safeguard change, each pair of failure kinds
 // under the defaults, every four-failure Free-form setting under two safeguard sets, the longest runs around the
-// retry limit, and a seeded sample of three-kind runs. Not every Free-form run: the form has 92,160. Pure and
+// retry limit, a seeded sample of three-kind runs, and the overloaded service of scenarios 7a and 7b. Not every Free-form run: the form has 92,160. Pure and
 // seeded, so every run sees the same list.
 //
 // The strata, in the order combinations() adds them (the counts are what it produces today; the README gives only the
@@ -13,8 +13,11 @@
 //   - every four-failure Free-form setting under the defaults and with idempotency, ordering and schema validation
 //     on: 81 settings, 162 runs;
 //   - the longest runs around the retry limit: 16 runs;
-//   - a seeded sample of 150 three-kind runs with random safeguards.
-// Total: 776.
+//   - a seeded sample of 150 three-kind runs with random safeguards;
+//   - an overloaded service (#232): 7a's crowd on each target event, in step and spread out, under the defaults and each
+//     single safeguard change; crowds just within and just past the capacity; and a seeded sample of 60 crowds, capacities
+//     and jitter seeds with random safeguards: 144.
+// Total: 920.
 // combinations() -> [{ id, failures, safeguards }], shaped like scenarios/*.json for engine.run() and the Java runner.
 import { BACKOFFS, DEFAULT_SAFEGUARDS, EVENT_TYPES, RETRY_LIMITS, TIMING } from '../../engine/engine.js';
 
@@ -30,6 +33,10 @@ const TOGGLES = ['idempotency', 'ordering', 'schemaValidation', 'deadLetter', 'r
 const FOUR_FAILURE_SAFEGUARDS = [{}, { idempotency: true, ordering: true, schemaValidation: true }];
 export const SEED = 93;
 export const RANDOM_SAMPLE = 150;
+// The overload stratum: 7a's crowd, 7b's seed, and a sample with a seed of its own, so it leaves the three-kind sample alone.
+const STORM = { clients: 12, capacity: 3 };
+const STORM_JITTER = 232;
+export const STORM_SAMPLE = 60;
 
 const SHORT = { ClaimSubmitted: 'submitted', ClaimAccepted: 'accepted', ClaimPaid: 'paid' };
 
@@ -63,6 +70,7 @@ function safeguardLabel(safeguards) {
     if (v === DEFAULT_SAFEGUARDS[k]) continue;
     if (k === 'retryLimit') parts.push(`retry${v}`);
     else if (k === 'backoff') parts.push(`backoff-${v}`);
+    else if (k === 'jitterSeed') parts.push(`jitter${v}`);
     else parts.push(v ? k : `no-${k}`);
   }
   return parts.length ? parts.join('+') : 'defaults';
@@ -75,6 +83,9 @@ function combo(settings, safeguards) {
   const label = settings.length ? settings.map(s => s.label).join('+') : 'no-failures';
   return { id: `${label}__${safeguardLabel(full)}`, failures, safeguards: full };
 }
+
+// Not one of failureSettings(): a scenario may not combine an overloaded service with another failure.
+const storm = (event, clients, capacity) => ({ kind: 'overload', label: `overload-${SHORT[event]}-${clients}clients-room${capacity}`, value: { event, clients, capacity } });
 
 // mulberry32: small, fast and reproducible across Node versions.
 function prng(seed) {
@@ -142,6 +153,20 @@ export function combinations({ seed = SEED, sample = RANDOM_SAMPLE } = {}) {
     const safeguards = { retryLimit: pick(RETRY_LIMITS), backoff: pick(FORM_BACKOFFS) };
     for (const t of TOGGLES) safeguards[t] = random() < 0.5;
     add(combo(chosen.sort((a, b) => kinds.indexOf(a.kind) - kinds.indexOf(b.kind)), safeguards));
+  }
+  // The overloaded service, last, so the combinations above keep their places.
+  for (const event of EVENT_TYPES) {
+    const crowd = storm(event, STORM.clients, STORM.capacity);
+    for (const spread of [{}, { jitterSeed: STORM_JITTER }]) for (const t of [{}, ...toggles]) add(combo([crowd], { ...t, ...spread }));
+  }
+  for (const clients of [2, STORM.clients, 20]) for (const capacity of [clients - 1, clients]) add(combo([storm('ClaimPaid', clients, capacity)], {}));
+  const drawn = prng(seed + 1);
+  const from = list => list[Math.floor(drawn() * list.length)];
+  for (let n = 0; n < STORM_SAMPLE; n++) {
+    const crowd = storm(from(EVENT_TYPES), 2 + Math.floor(drawn() * 19), 1 + Math.floor(drawn() * 6));
+    const safeguards = { retryLimit: from(RETRY_LIMITS), backoff: from(FORM_BACKOFFS) };
+    for (const t of TOGGLES) safeguards[t] = drawn() < 0.5;
+    add(combo([crowd], { ...safeguards, jitterSeed: 1 + (Math.floor(drawn() * 2 ** 31) % (2 ** 31 - 1)) }));
   }
   return [...out.values()];
 }

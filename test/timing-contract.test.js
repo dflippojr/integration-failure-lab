@@ -6,7 +6,8 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { run, TIMING } from '../engine/engine.js';
+import { TIMING } from '../engine/engine.js';
+import { run, RESTART_MS, SERVICE_MS } from '../engine/overload.js';
 import { refusal } from '../engine/rules.js';
 import { combinations } from './differential/combos.mjs';
 
@@ -31,8 +32,8 @@ function expectedTiming(timeScale) {
   ]);
 }
 
-test('executed/ holds the twelve recordings', () => {
-  assert.equal(recordings.length, 12);
+test('executed/ holds the fourteen recordings', () => {
+  assert.equal(recordings.length, 14);
 });
 
 for (const file of recordings) {
@@ -56,6 +57,15 @@ test('the expected timing block scales every engine timing and rounds like Java 
   });
   // 0.005 x 100 = 0.5 rounds up, as Java's Math.round does.
   assert.deepEqual(expectedTiming(0.005).sendAtMs, [0, 1, 1]);
+});
+
+// The overloaded service's own times (#232) are not in a recording's timing block, so they are read from the Java source.
+test('the Java runner has the engine\'s delivery, service and restart times', () => {
+  const source = readFileSync(join(root, 'java/src/main/java/dev/dflippojr/lab/LabProperties.java'), 'utf8');
+  const constant = name => Number(source.match(new RegExp(`\\b${name} = ([\\d_]+);`))?.[1].replaceAll('_', ''));
+  assert.equal(constant('ENGINE_LATENCY_MS'), TIMING.latencyMs);
+  assert.equal(constant('ENGINE_SERVICE_MS'), SERVICE_MS);
+  assert.equal(constant('ENGINE_RESTART_MS'), RESTART_MS);
 });
 
 // #218: the Java runner stops a run after its virtual limit at the run's scale. A combination longer than that could never

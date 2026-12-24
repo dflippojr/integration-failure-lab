@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { judge } from '../engine/engine.js';
+import { onPage } from '../scripts/scenarios.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const GENERATED = ['engine.js', 'lab.js', 'lab.css', 'scenarios.js', 'executed.js', 'detective.js'];
@@ -63,7 +64,9 @@ test('dist/build.json is generated, git-ignored and never committed', () => {
 test('generated SCENARIOS carry only the browser fields, in order sequence', async () => {
   const { SCENARIOS } = await import('../dist/scenarios.js');
   const BROWSER_KEYS = ['id', 'title', 'summary', 'failures', 'safeguards', 'lesson'];
-  const bySequence = scenarios.map(({ data }) => data).sort((a, b) => a.order - b.order);
+  const bySequence = scenarios.map(({ data }) => data).filter(onPage).sort((a, b) => a.order - b.order);
+  // 7a and 7b wait for the page part of #232; nothing else may be left out.
+  assert.deepEqual(scenarios.map(({ data }) => data).filter(s => !onPage(s)).map(s => s.id), ['7a-retry-storm', '7b-retry-storm-jitter']);
   assert.deepEqual(SCENARIOS.map(scenario => Object.keys(scenario)), bySequence.map(() => BROWSER_KEYS));
   for (const [i, { id, title, summary, failures, safeguards, lesson }] of bySequence.entries()) {
     assert.deepEqual(SCENARIOS[i], { id, title, summary, failures, safeguards, lesson });
@@ -152,7 +155,8 @@ test('recorded replay rejects wrong-order, duplicate and missing applied events 
 test('recording manifest contains exactly the actual recording keys', () => {
   const generated = readFileSync(join(tmp, 'dist', 'scenarios.js'), 'utf8');
   const ids = recordingIds(generated);
-  const recordedIds = recordings.map(({ data }) => data.scenarioId);
+  const offPage = scenarios.map(({ data }) => data).filter(s => !onPage(s)).map(s => s.id);
+  const recordedIds = recordings.map(({ data }) => data.scenarioId).filter(id => !offPage.includes(id));
   assert.deepEqual(ids.sort(), recordedIds.sort());
   assert.ok(!generated.includes('generatedAt'), 'manifest must not contain recording bodies');
 });

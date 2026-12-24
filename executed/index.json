@@ -82,4 +82,18 @@
     "paidCents" : 12000,
     "applied" : [ "E1", "E2", "E3" ]
   }
+}, {
+  "scenarioId" : "7a-retry-storm",
+  "record" : {
+    "status" : "Accepted",
+    "paidCents" : 0,
+    "applied" : [ "E1", "E2" ]
+  }
+}, {
+  "scenarioId" : "7b-retry-storm-jitter",
+  "record" : {
+    "status" : "Paid",
+    "paidCents" : 12000,
+    "applied" : [ "E1", "E2", "E3" ]
+  }
 } ]

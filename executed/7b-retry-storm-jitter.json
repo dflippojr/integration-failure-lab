@@ -1,0 +1,262 @@
+{
+  "scenarioId" : "7b-retry-storm-jitter",
+  "mode" : "executed",
+  "generatedAt" : "2026-12-24T19:01:32.809724851Z",
+  "warmupMs" : 15,
+  "runtime" : {
+    "transport" : "HTTP/1.1 on localhost (JDK HttpClient -> embedded Tomcat)",
+    "java" : "21.0.13.1+2-1-26.04.1-Ubuntu",
+    "springBoot" : "4.2.0"
+  },
+  "timing" : {
+    "timeoutMs" : 500,
+    "backoffBaseMs" : 250,
+    "sendAtMs" : [ 0, 25, 50 ],
+    "reorderDelayMs" : 125,
+    "replayDelayMs" : 1250,
+    "timeScale" : 0.25
+  },
+  "guards" : {
+    "retryLimit" : 3,
+    "backoff" : "exponential",
+    "idempotency" : false,
+    "ordering" : false,
+    "schemaValidation" : false,
+    "deadLetter" : true,
+    "replayAfterFix" : false,
+    "jitterSeed" : 232
+  },
+  "trace" : [ {
+    "t" : 1,
+    "actor" : "producer",
+    "kind" : "emit",
+    "eventId" : "E1",
+    "eventType" : "ClaimSubmitted",
+    "seq" : 1
+  }, {
+    "t" : 1,
+    "actor" : "queue",
+    "kind" : "send",
+    "eventId" : "E1",
+    "eventType" : "ClaimSubmitted",
+    "attempt" : 1
+  }, {
+    "t" : 26,
+    "actor" : "producer",
+    "kind" : "emit",
+    "eventId" : "E2",
+    "eventType" : "ClaimAccepted",
+    "seq" : 2
+  }, {
+    "t" : 26,
+    "actor" : "queue",
+    "kind" : "send",
+    "eventId" : "E2",
+    "eventType" : "ClaimAccepted",
+    "attempt" : 1
+  }, {
+    "t" : 49,
+    "actor" : "downstream",
+    "kind" : "apply",
+    "eventId" : "E1",
+    "eventType" : "ClaimSubmitted",
+    "status" : "Submitted",
+    "paidCents" : 0
+  }, {
+    "t" : 50,
+    "actor" : "downstream",
+    "kind" : "ack",
+    "eventId" : "E1",
+    "eventType" : "ClaimSubmitted",
+    "attempt" : 1
+  }, {
+    "t" : 60,
+    "actor" : "producer",
+    "kind" : "emit",
+    "eventId" : "E3",
+    "eventType" : "ClaimPaid",
+    "seq" : 3
+  }, {
+    "t" : 73,
+    "actor" : "queue",
+    "kind" : "send",
+    "eventId" : "E3",
+    "eventType" : "ClaimPaid",
+    "attempt" : 1
+  }, {
+    "t" : 126,
+    "actor" : "downstream",
+    "kind" : "apply",
+    "eventId" : "E2",
+    "eventType" : "ClaimAccepted",
+    "status" : "Accepted",
+    "paidCents" : 0
+  }, {
+    "t" : 126,
+    "actor" : "downstream",
+    "kind" : "ack",
+    "eventId" : "E2",
+    "eventType" : "ClaimAccepted",
+    "attempt" : 1
+  }, {
+    "t" : 130,
+    "actor" : "downstream",
+    "kind" : "outage",
+    "eventId" : null,
+    "eventType" : null,
+    "note" : "The service goes down"
+  }, {
+    "t" : 130,
+    "actor" : "downstream",
+    "kind" : "refused",
+    "eventId" : "E3",
+    "eventType" : "ClaimPaid",
+    "attempt" : 1,
+    "note" : "ClaimPaid refused with a 503: the service is down"
+  }, {
+    "t" : 133,
+    "actor" : "queue",
+    "kind" : "retry-scheduled",
+    "eventId" : "E3",
+    "eventType" : "ClaimPaid",
+    "attempt" : 1,
+    "note" : "retry in 96 ms"
+  }, {
+    "t" : 270,
+    "actor" : "queue",
+    "kind" : "send",
+    "eventId" : "E3",
+    "eventType" : "ClaimPaid",
+    "attempt" : 2
+  }, {
+    "t" : 301,
+    "actor" : "downstream",
+    "kind" : "refused",
+    "eventId" : "E3",
+    "eventType" : "ClaimPaid",
+    "attempt" : 2,
+    "note" : "ClaimPaid refused with a 503: the service is down"
+  }, {
+    "t" : 304,
+    "actor" : "queue",
+    "kind" : "retry-scheduled",
+    "eventId" : "E3",
+    "eventType" : "ClaimPaid",
+    "attempt" : 2,
+    "note" : "retry in 176 ms"
+  }, {
+    "t" : 327,
+    "actor" : "downstream",
+    "kind" : "recovered",
+    "eventId" : null,
+    "eventType" : null,
+    "note" : "The service is back up, after refusing 16 requests"
+  }, {
+    "t" : 377,
+    "actor" : "downstream",
+    "kind" : "served",
+    "eventId" : null,
+    "eventType" : null,
+    "note" : "Another client got through, 1 of 11"
+  }, {
+    "t" : 387,
+    "actor" : "downstream",
+    "kind" : "served",
+    "eventId" : null,
+    "eventType" : null,
+    "note" : "Another client got through, 2 of 11"
+  }, {
+    "t" : 406,
+    "actor" : "downstream",
+    "kind" : "served",
+    "eventId" : null,
+    "eventType" : null,
+    "note" : "Another client got through, 3 of 11"
+  }, {
+    "t" : 426,
+    "actor" : "downstream",
+    "kind" : "served",
+    "eventId" : null,
+    "eventType" : null,
+    "note" : "Another client got through, 4 of 11"
+  }, {
+    "t" : 438,
+    "actor" : "downstream",
+    "kind" : "served",
+    "eventId" : null,
+    "eventType" : null,
+    "note" : "Another client got through, 5 of 11"
+  }, {
+    "t" : 469,
+    "actor" : "downstream",
+    "kind" : "served",
+    "eventId" : null,
+    "eventType" : null,
+    "note" : "Another client got through, 6 of 11"
+  }, {
+    "t" : 493,
+    "actor" : "downstream",
+    "kind" : "served",
+    "eventId" : null,
+    "eventType" : null,
+    "note" : "Another client got through, 7 of 11"
+  }, {
+    "t" : 496,
+    "actor" : "downstream",
+    "kind" : "served",
+    "eventId" : null,
+    "eventType" : null,
+    "note" : "Another client got through, 8 of 11"
+  }, {
+    "t" : 502,
+    "actor" : "downstream",
+    "kind" : "served",
+    "eventId" : null,
+    "eventType" : null,
+    "note" : "Another client got through, 9 of 11"
+  }, {
+    "t" : 504,
+    "actor" : "queue",
+    "kind" : "send",
+    "eventId" : "E3",
+    "eventType" : "ClaimPaid",
+    "attempt" : 3
+  }, {
+    "t" : 546,
+    "actor" : "downstream",
+    "kind" : "apply",
+    "eventId" : "E3",
+    "eventType" : "ClaimPaid",
+    "status" : "Paid",
+    "paidCents" : 12000
+  }, {
+    "t" : 546,
+    "actor" : "downstream",
+    "kind" : "ack",
+    "eventId" : "E3",
+    "eventType" : "ClaimPaid",
+    "attempt" : 3
+  }, {
+    "t" : 641,
+    "actor" : "downstream",
+    "kind" : "served",
+    "eventId" : null,
+    "eventType" : null,
+    "note" : "Another client got through, 10 of 11"
+  }, {
+    "t" : 865,
+    "actor" : "downstream",
+    "kind" : "served",
+    "eventId" : null,
+    "eventType" : null,
+    "note" : "Another client got through, 11 of 11"
+  } ],
+  "record" : {
+    "status" : "Paid",
+    "paidCents" : 12000,
+    "applied" : [ "E1", "E2", "E3" ]
+  },
+  "dlq" : [ ],
+  "dropped" : [ ],
+  "buffered" : [ ]
+}

@@ -1,0 +1,14 @@
+{
+  "1a-transient-timeout": "9e66036f22365230",
+  "1b-outage-with-dlq": "dcd61ebf9146d77c",
+  "1c-fire-and-forget": "eb48978f90fc6d09",
+  "2a-duplicate": "4617446c3f7f0043",
+  "2b-duplicate-idempotent": "237ce319ed2c77e7",
+  "3a-out-of-order": "5edd5908a8d0d48b",
+  "3b-out-of-order-buffered": "2be34f444b5fa9ea",
+  "4-combined": "f49ca6dd6aa6582d",
+  "5a-schema-change": "37341d8c816b99f4",
+  "5b-schema-change-validated": "09937d5217735253",
+  "6a-poison-message": "7aa399c2ba0a76f1",
+  "6b-poison-message-replay": "81702d7d3ed099f1"
+}

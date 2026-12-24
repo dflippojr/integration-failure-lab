@@ -7,7 +7,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { run } from '../engine/engine.js';
+import { run } from '../engine/overload.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const readJson = (...p) => JSON.parse(readFileSync(join(root, ...p), 'utf8'));

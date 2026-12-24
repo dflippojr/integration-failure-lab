@@ -46,6 +46,22 @@ public class RunContext {
 
         /** The downstream has processed the request and is about to reply. */
         void processed(long send);
+
+        /** The time on the run's timeline, in microseconds from its start. It stands still while a request is being processed. */
+        long now();
+
+        /**
+         * The request is on its way to an overloaded service, or the service works on it. Blocks until the timeline is
+         * {@code micros} past the point the request has reached, and returns true; or returns false when the request is
+         * put out by {@link #evict} or the run stops.
+         */
+        boolean hold(long send, long micros) throws InterruptedException;
+
+        /** Ends the hold of a request the service was working on, now. */
+        void evict(long send);
+
+        /** Runs a step of the service itself {@code micros} from now, before any request due at that moment. */
+        void later(long micros, String what, Runnable task);
     }
 
     /**
@@ -61,6 +77,7 @@ public class RunContext {
         /** Requests not yet done with the store and trace. Guarded by {@code this}. */
         private int processing;
         private volatile Gate gate;
+        private volatile ServiceLoad load;
 
         private Run(Scenario scenario, Trace trace, long epoch) {
             this.scenario = scenario;
@@ -82,6 +99,21 @@ public class RunContext {
 
         void attach(Gate gate) {
             this.gate = gate;
+        }
+
+        /** The downstream of this run has a capacity: see {@link ServiceLoad}. */
+        void attach(ServiceLoad load) {
+            this.load = load;
+        }
+
+        /** The load on an overloaded service, or null when the scenario has none. */
+        ServiceLoad load() {
+            return load;
+        }
+
+        /** See {@link Gate#hold}; only a run with a {@link #load} calls it, and its timeline is attached by then. */
+        boolean hold(long send, long micros) throws InterruptedException {
+            return gate.hold(send, micros);
         }
 
         /**

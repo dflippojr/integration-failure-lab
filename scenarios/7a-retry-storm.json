@@ -1,0 +1,29 @@
+{
+  "id": "7a-retry-storm",
+  "order": 13,
+  "title": "Retry storm",
+  "summary": "The service goes down for half a second just as 12 clients call it. It can work on 3 requests at a time, and all 12 clients wait equally long before they try again.",
+  "failures": {
+    "overload": {
+      "event": "ClaimPaid",
+      "clients": 12,
+      "capacity": 3
+    }
+  },
+  "safeguards": {
+    "retryLimit": 3,
+    "backoff": "exponential"
+  },
+  "lesson": "Backoff alone keeps clients in step: they all come back at the same moment and knock the recovered service over again. More retries only repeat it.",
+  "expect": {
+    "ok": false,
+    "visible": true,
+    "dlq": [
+      "E3"
+    ],
+    "record": {
+      "status": "Accepted",
+      "paidCents": 0
+    }
+  }
+}

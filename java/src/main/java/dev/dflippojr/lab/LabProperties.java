@@ -37,6 +37,10 @@ public record LabProperties(
     static final List<Long> ENGINE_SEND_AT_MS = List.of(0L, 100L, 200L); // TIMING.sendAt
     static final long ENGINE_REORDER_DELAY_MS = 500;       // TIMING.reorderDelayMs
     static final long ENGINE_REPLAY_DELAY_MS = 5000;       // TIMING.replayAfterMs
+    // The overloaded service's times (engine/overload.js, #232). They always run at the time scale: no property sets them.
+    static final long ENGINE_LATENCY_MS = 50;              // TIMING.latencyMs
+    static final long ENGINE_SERVICE_MS = 80;              // SERVICE_MS
+    static final long ENGINE_RESTART_MS = 500;             // RESTART_MS
 
     /** The scale {@code npm run differential} has checked: the Java runner runs at a quarter of the engine's timings. */
     static final double DEFAULT_TIME_SCALE = 0.25;
@@ -76,6 +80,14 @@ public record LabProperties(
         if (differentialIn != null && exportDir != null) {
             throw new IllegalArgumentException("lab.export-dir and lab.differential-in select different batch modes; set one");
         }
+    }
+
+    /**
+     * An engine time at this context's scale in microseconds, the unit of a run's timeline. At the default scale the
+     * engine's 50 ms are 12.5 ms: in whole milliseconds two clients would meet that miss each other in the engine.
+     */
+    long scaledMicros(long engineMs) {
+        return Math.round(engineMs * 1000 * timeScale);
     }
 
     /** An engine timing at this scale, rounded half up as the engine's {@code Math.round} does. */
