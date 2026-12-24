@@ -7,7 +7,8 @@ import assert from 'node:assert/strict';
 import { combinations, failureSettings, safeguardToggles, EVENT_TYPES } from './differential/combos.mjs';
 import { engineOutcome, normalise, compare, canonical } from './differential/outcome.mjs';
 import { loadKnown, report, javaTimingArgs, parseOptions, differential, refusalCases, MAX_KNOWN, TIME_SCALE } from '../scripts/differential.mjs';
-import { run, BACKOFFS, DEFAULT_SAFEGUARDS, RETRY_LIMITS } from '../engine/engine.js';
+import { BACKOFFS, DEFAULT_SAFEGUARDS, RETRY_LIMITS } from '../engine/engine.js';
+import { run } from '../engine/overload.js';
 import { checkedRun, SAME_EVENT_RULE } from '../engine/rules.js';
 
 const all = combinations();
@@ -30,7 +31,7 @@ test('the generator is reproducible', () => {
 test('the generator yields the recorded combinations', () => {
   const ids = JSON.parse(readFileSync(new URL('./differential/combination-ids.json', import.meta.url), 'utf8'));
   assert.deepEqual(all.map(c => c.id), ids);
-  assert.equal(createHash('sha256').update(canonical(all)).digest('hex'), '2747eb8d4f035faa73e4083c50b23b16794ab77ee8975dc910cb7f56c13360f9');
+  assert.equal(createHash('sha256').update(canonical(all)).digest('hex'), 'bc7518e964367ad660a0b09881048a13adc6acc9dbd91f2054b9d698cda58701');
 });
 
 test('every (failure kind x target event) setting meets every single safeguard change', () => {
@@ -255,7 +256,7 @@ describe('a differential run', () => {
 
   // #198: no generated combination breaks two rules, so the shared refusal tables are what can catch a rule-order drift.
   test('runs every refusal table row on both sides, with ids of their own, and fails when the Java rule differs', () => {
-    assert.equal(cases.length, 73, '53 rows of refusals.json and 20 of non-object-sections.json');
+    assert.equal(cases.length, 110, '90 rows of refusals.json and 20 of non-object-sections.json');
     assert.equal(new Set([...all, ...cases].map(c => c.id)).size, all.length + cases.length, 'no id is both');
     assert.ok(cases.every(c => !('refused' in c)), 'the expected rule stays out of what the runtimes see');
     const swapped = run2({ only: ['backoff-and-retry'] }, fakeJava((o, c) => (c.id === 'backoff-and-retry' ? { refused: 'safeguards.retryLimit' } : o)));

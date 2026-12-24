@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { run, backoffMs, judge, suggestSafeguards, SAFEGUARD_CHANGES, EXPECTED_RECORD, TIMING } from '../engine/engine.js';
+import { backoffMs, judge, suggestSafeguards, SAFEGUARD_CHANGES, EXPECTED_RECORD, TIMING } from '../engine/engine.js';
+import { run } from '../engine/overload.js';
 import { checkedRun, refusal, SAME_EVENT_RULE } from '../engine/rules.js';
 
 const dir = new URL('../scenarios/', import.meta.url);
@@ -12,8 +13,8 @@ const scenarios = readdirSync(dir)
 
 const kinds = (result, eventId) => result.trace.filter(r => r.eventId === eventId).map(r => r.kind);
 
-test('there are twelve scenarios', () => {
-  assert.equal(scenarios.length, 12);
+test('there are fourteen scenarios', () => {
+  assert.equal(scenarios.length, 14);
 });
 
 for (const s of scenarios) {

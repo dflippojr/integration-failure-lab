@@ -2,6 +2,7 @@
 // run(scenario, overrides?) -> { trace, record, expected, dlq, dropped, buffered, stats, guards, verdict }
 // run() does not validate: engine/rules.js (Node-only) holds the rules the Java runner enforces, and checkedRun() there
 // refuses a scenario that breaks one (#196).
+// Nor does it know failures.overload: engine/overload.js runs those scenarios, through the third argument.
 
 export const TIMING = Object.freeze({
   sendAt: [0, 100, 200], // producer emits the three events at these virtual ms
@@ -49,7 +50,8 @@ export function backoffMs(kind, retryNumber) {
   throw new Error(`Unknown backoff: ${kind}`);
 }
 
-export function run(scenario, overrides = {}) {
+// network, if given, takes over what happens to a message once it is sent: network(kit) returns (t, event, attempt) => void.
+export function run(scenario, overrides = {}, network) {
   const failures = scenario.failures ?? {};
   const safeguards = scenario.safeguards ?? {};
   const guards = { ...DEFAULT_SAFEGUARDS, ...safeguards, ...overrides };
@@ -72,10 +74,10 @@ export function run(scenario, overrides = {}) {
   const log = (t, actor, kind, e, extra = {}) =>
     trace.push({ t, actor, kind, eventId: e?.eventId ?? null, eventType: e?.type ?? null, ...extra });
 
-  // Discrete-event loop; ties break by insertion order so runs are reproducible.
+  // Discrete-event loop; ties break by rank, then insertion order, so runs are reproducible.
   const agenda = [];
   let order = 0;
-  const at = (t, fn) => agenda.push({ t, order: order++, fn });
+  const at = (t, fn, rank = 0) => agenda.push({ t, rank, order: order++, fn });
 
   const record = { status: null, paidCents: 0, applied: [] };
   const seen = new Set();
@@ -156,7 +158,7 @@ export function run(scenario, overrides = {}) {
       log(t, 'queue', 'dead-letter', e, { attempt, note: reason });
       if (guards.replayAfterFix && !replayed.has(e.eventId)) {
         replayed.add(e.eventId);
-        at(t + TIMING.replayAfterMs, now => replay(now, entry));
+        at(t + TIMING.replayAfterMs, now => replay(now, entry), e.seq);
       }
     } else {
       dropped.push({ eventId: e.eventId, eventType: e.type, reason, attempts: attempt });
@@ -187,6 +189,7 @@ export function run(scenario, overrides = {}) {
     stats.attempts++;
     if (attempt > 1) stats.retries++;
     log(t, 'queue', 'send', e, { attempt });
+    if (carry) return carry(t, e, attempt);
     const onTimeout = () => {
       stats.timeouts++;
       log(t + TIMING.timeoutMs, 'queue', 'timeout', e, { attempt });
@@ -214,13 +217,14 @@ export function run(scenario, overrides = {}) {
     });
   }
 
+  const carry = network?.({ guards, at, log, receive, giveUp, send });
   events.forEach((e, i) => at(TIMING.sendAt[i], now => {
     log(now, 'producer', 'emit', e, { seq: e.seq });
     send(now, e, 1);
-  }));
+  }, e.seq));
 
   while (agenda.length) {
-    agenda.sort((a, b) => a.t - b.t || a.order - b.order);
+    agenda.sort((a, b) => a.t - b.t || a.rank - b.rank || a.order - b.order);
     const next = agenda.shift();
     next.fn(next.t);
   }

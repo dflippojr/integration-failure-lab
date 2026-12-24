@@ -10,7 +10,7 @@ import { readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { runGit } from './git.mjs';
-import { browserScenarios } from './scenarios.mjs';
+import { browserScenarios, onPage } from './scenarios.mjs';
 
 const root = resolve(import.meta.dirname, '..');
 // Resolve esbuild from this checkout's node_modules (run npm ci first).
@@ -54,6 +54,8 @@ const execDir = join(root, 'executed');
 const executed = {};
 for (const f of readdirSync(execDir).filter(f => f.endsWith('.json') && f !== 'index.json')) {
   const x = JSON.parse(readFileSync(join(execDir, f), 'utf8'));
+  // A recording ships with its scenario; one whose scenario is gone still ships, and test/dist.test.js reports it.
+  if (scenarios.some(s => s.id === x.scenarioId && !onPage(s))) continue;
   const { scenarioId, generatedAt, runtime, timing, trace, record, dlq, dropped, buffered } = x;
   executed[scenarioId] = { generatedAt, runtime, timing, trace, record, dlq, dropped, buffered };
 }
@@ -72,4 +74,4 @@ emit('engine.js', readFileSync(join(root, 'engine', 'engine.js'), 'utf8'));
 emit('lab.js', readFileSync(join(root, 'ui', 'lab.js'), 'utf8'));
 emit('lab.css', readFileSync(join(root, 'ui', 'lab.css'), 'utf8'));
 writeFileSync(join(out, 'build.json'), `${JSON.stringify({ gitCommit, builtFrom: 'integration-failure-lab' }, null, 2)}\n`);
-console.log(`Built ${scenarios.length} scenarios and ${Object.keys(executed).length} executed traces into ${out} from ${gitCommit}`);
+console.log(`Built ${shippedScenarios.length} scenarios and ${Object.keys(executed).length} executed traces into ${out} from ${gitCommit}`);

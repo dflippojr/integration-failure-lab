@@ -10,6 +10,10 @@ const check = (scenario, rules) => {
   if (refused) throw new Error(`Scenario ${shown(scenario.id)}: ${refused.reason}`);
 };
 
+// The page does not play an overloaded service yet: neither the shipped engine nor ui/lab.js knows failures.overload.
+// Until the page part of #232 adds both, these scenarios and their recordings stay out of the bundle.
+export const onPage = scenario => scenario.failures?.overload == null;
+
 export function browserScenarios(scenarios) {
   scenarios.forEach(scenario => check(scenario, fileRefusal));
   const withoutLesson = scenarios.filter(({ lesson }) => typeof lesson !== 'string' || lesson.trim() === '').map(({ id }) => id);
@@ -18,5 +22,5 @@ export function browserScenarios(scenarios) {
   }
   scenarios.forEach(scenario => check(scenario, refusal));
   // The browser reads only these fields: expect is the test oracle and order is only the sort key.
-  return scenarios.map(({ id, title, summary, failures, safeguards, lesson }) => ({ id, title, summary, failures, safeguards, lesson }));
+  return scenarios.filter(onPage).map(({ id, title, summary, failures, safeguards, lesson }) => ({ id, title, summary, failures, safeguards, lesson }));
 }

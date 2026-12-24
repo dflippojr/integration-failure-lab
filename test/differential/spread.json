@@ -1,0 +1,15 @@
+[
+  {"seed":232,"sender":3,"attempt":1,"backoff":1000,"wait":385},
+  {"seed":232,"sender":3,"attempt":2,"backoff":2000,"wait":705},
+  {"seed":232,"sender":3,"attempt":3,"backoff":4000,"wait":2926},
+  {"seed":232,"sender":4,"attempt":1,"backoff":1000,"wait":728},
+  {"seed":232,"sender":14,"attempt":1,"backoff":1000,"wait":621},
+  {"seed":1,"sender":1,"attempt":1,"backoff":1000,"wait":307},
+  {"seed":1,"sender":1,"attempt":2,"backoff":1000,"wait":710},
+  {"seed":2,"sender":1,"attempt":1,"backoff":1000,"wait":434},
+  {"seed":2147483647,"sender":3,"attempt":1,"backoff":1000,"wait":448},
+  {"seed":2147483647,"sender":22,"attempt":5,"backoff":16000,"wait":5445},
+  {"seed":1500000000,"sender":2,"attempt":4,"backoff":8000,"wait":1877},
+  {"seed":7,"sender":3,"attempt":1,"backoff":1,"wait":0},
+  {"seed":7,"sender":3,"attempt":1,"backoff":0,"wait":0}
+]
