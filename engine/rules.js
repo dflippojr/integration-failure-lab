@@ -2,6 +2,7 @@
 // scripts/build.mjs does not ship it, because no browser path can give run() a scenario that breaks a rule: Guided runs
 // the shipped scenarios, which the build checks here, and Free-form builds its scenario from fixed control values.
 // refusal(scenario, overrides?) -> { rule, reason } for the first rule it breaks, or null.
+// fileRefusal(file) -> the same for the fields only a scenario file carries: id, title, order and expect.
 // checkedRun(scenario, overrides?) -> run(scenario, overrides), or throws `Scenario <id>: <reason>` carrying `rule`.
 import { run, BACKOFFS, DEFAULT_SAFEGUARDS, EVENT_TYPES, RETRY_LIMITS, TIMING } from './engine.js';
 
@@ -16,13 +17,25 @@ export const attemptNumber = n => Number.isInteger(n) && n > 0 && n <= 2 ** 31 -
 // wording, with values as String() shows them; the Java runner words its reasons its own way.
 export const SAME_EVENT_RULE = 'failures.poison+schemaChange';
 
+// String() throws on an object whose own toString is not a function, so objects and lists are spelled out.
+export const shown = value => (Array.isArray(value) ? value.map(e => (e == null ? '' : shown(e))).join() : value && typeof value === 'object' ? '[object Object]' : String(value));
+const unsupported = (path, value, expected) => ({ rule: path, reason: `Unsupported ${path} "${shown(value ?? null)}"; expected ${expected}` });
+
+// The first rule broken by a field that only a scenario file carries (#217), or null: a file is checked for these before
+// refusal()'s rules, as Scenario.fromFile does. They are apart from refusal() because in-memory scenarios, such as the
+// differential's combinations, have ids that name no file. An absent title, order or expect is fine; null is not.
+export function fileRefusal({ id, title, order, expect }) {
+  if (typeof id !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id)) return unsupported('id', id, 'lowercase letters, digits and single hyphens');
+  if (title !== undefined && typeof title !== 'string') return unsupported('title', title, 'a string');
+  if (order !== undefined && typeof order !== 'number') return unsupported('order', order, 'a number');
+  if (expect !== undefined && (expect === null || typeof expect !== 'object' || Array.isArray(expect))) return unsupported('expect', expect, 'an object');
+  return null;
+}
+
 export function refusal(scenario, overrides = {}) {
   const failures = scenario.failures ?? {};
   const safeguards = scenario.safeguards ?? {};
   const guards = { ...DEFAULT_SAFEGUARDS, ...safeguards, ...overrides };
-  // String() throws on an object whose own toString is not a function, so objects and lists are spelled out.
-  const shown = value => (Array.isArray(value) ? value.map(e => (e == null ? '' : shown(e))).join() : value && typeof value === 'object' ? '[object Object]' : String(value));
-  const unsupported = (path, value, expected) => ({ rule: path, reason: `Unsupported ${path} "${shown(value ?? null)}"; expected ${expected}` });
   for (const [path, section] of Object.entries({ failures, safeguards })) {
     if (typeof section !== 'object' || Array.isArray(section)) return unsupported(path, section, 'an object');
   }
