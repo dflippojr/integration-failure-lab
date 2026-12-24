@@ -94,6 +94,7 @@ test('keyboard only: open the mode, answer, ask for the answer and go on', async
   await expect(page.getByRole('button', { name: 'Show me the answer', exact: true })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(heading(page, /^The answer: /)).toBeFocused();
+  await expect(page.locator('.ifl-output')).not.toContainText(/null|your pick/);
   await page.keyboard.press('Tab');
   await expect(page.getByRole('button', { name: 'Next case' })).toBeFocused();
   await page.keyboard.press('Enter');
@@ -107,8 +108,8 @@ test('a screen reader gets named groups, tables, traces and choices', async ({ p
   await expect(page.getByRole('button', { name: 'Case 1', exact: true })).toHaveAttribute('aria-current', 'step');
   await expect(page.getByRole('columnheader')).toHaveText(['Claim C-1001', 'Expected', 'Observed']);
   await answer(page, LOST_ACK, /^Ordered consumer/);
-  await expect(page.locator('.ifl-output').getByRole('columnheader')).toHaveText(['Claim C-1001', 'Expected', 'With your pick']);
-  await expect(page.getByRole('region', { name: 'Event trace with your pick', exact: true })).toBeVisible();
+  await expect(page.locator('.ifl-output').getByRole('columnheader')).toHaveText(['Claim C-1001', 'Expected', 'With ordered consumer']);
+  await expect(page.getByRole('region', { name: 'Event trace with ordered consumer', exact: true })).toBeVisible();
   const levels = await page.locator('h1, h2, h3, h4').evaluateAll(all => all.map(el => el.tagName));
   expect(levels).toEqual(['H1', 'H2', 'H3']);
 });
@@ -216,7 +217,7 @@ for (const reducedMotion of ['reduce', 'no-preference']) {
       await start(page);
       await answer(page, LOST_ACK, /^Ordered consumer/);
       // The fake clock stands still, so anything on a timer would still be missing.
-      const rows = page.getByRole('region', { name: 'Event trace with your pick', exact: true }).locator('li');
+      const rows = page.getByRole('region', { name: 'Event trace with ordered consumer', exact: true }).locator('li');
       await expect(rows).toHaveCount(await page.getByRole('region', { name: 'Event trace', exact: true }).locator('li').count());
       await expect(page.locator('.ifl-verdict-head')).toBeVisible();
       expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);

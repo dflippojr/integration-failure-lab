@@ -226,7 +226,7 @@ export function mountLab(root, { headingLevel = 3, scenario } = {}) {
 
   function modeSwitch() {
     const others = Object.entries({ detective: 'detective', guided: 'guided', free: 'free-form' }).filter(([mode]) => mode !== state.mode);
-    return h('span', { class: 'ifl-nav' }, others.map(([mode, name]) =>
+    return h('span', { class: 'ifl-modes' }, others.map(([mode, name]) =>
       h('button', { type: 'button', class: 'ifl-link', onclick: () => setMode(mode) }, `Switch to ${name}`)));
   }
 
@@ -243,6 +243,7 @@ export function mountLab(root, { headingLevel = 3, scenario } = {}) {
       if (state.pending !== request) return;
       status.hidden = true;
       detective({ h, traceRow, traceBox, recordTable, recordRows, subHeading, level, body, output })(0, focus ? undefined : null);
+      state.pending = null;
     } catch {
       if (state.pending !== request) return;
       status.replaceChildren('The cases could not be loaded. ', h('button', { type: 'button', onclick: () => render(undefined, true) }, 'Try again'));
@@ -499,7 +500,7 @@ export function mountLab(root, { headingLevel = 3, scenario } = {}) {
     frame.className = state.mode === 'guided' || state.mode === 'free' ? 'ifl-console ifl-panes' : 'ifl-console';
     if (state.mode === 'guided') renderGuided();
     else if (state.mode === 'free') renderFree(values);
-    else if (state.mode === 'detective') renderDetective(focus);
+    else if (state.mode === 'detective') void renderDetective(focus); // reports its own failure
     else renderPicker();
   }
 

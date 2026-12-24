@@ -5,7 +5,8 @@ import { readFileSync } from 'node:fs';
 import { register } from 'node:module';
 import { run } from '../engine/engine.js';
 
-// Just enough DOM for lab.js: a tree of tags, attributes and text, with one focused element.
+// Just enough DOM for lab.js: a tree of tags, attributes and text, with one focused element. As in a browser, a null child
+// becomes the text "null".
 let focused;
 class El {
   constructor(tag) { Object.assign(this, { tag, attrs: {}, nodes: [], on: {}, className: '', hidden: false, classList: { add() {} } }); }
@@ -20,9 +21,9 @@ class El {
     const [, tag, cls, attr] = sel.match(/^(\w+)?(?:\.([\w-]+))?(?:\[([\w-]+)\])?$/);
     return (!tag || this.tag === tag) && (!cls || this.className.split(' ').includes(cls)) && (!attr || attr in this.attrs);
   }
-  get text() { return this.nodes.map(n => (n instanceof El ? n.text : n)).join(''); }
+  get text() { return this.nodes.map(n => (n instanceof El ? n.text : String(n))).join(''); }
   // Everything a visitor or their tools could read: tags, classes, attributes and text.
-  get html() { return `<${this.tag} class="${this.className}" ${JSON.stringify(this.attrs)}>${this.nodes.map(n => (n instanceof El ? n.html : n)).join('')}</${this.tag}>`; }
+  get html() { return `<${this.tag} class="${this.className}" ${JSON.stringify(this.attrs)}>${this.nodes.map(n => (n instanceof El ? n.html : String(n))).join('')}</${this.tag}>`; }
 }
 
 const { SCENARIOS } = await import('../dist/scenarios.js');
@@ -222,6 +223,7 @@ test('Show me the answer runs a safeguard that works and ends the case', async (
   assert.equal(page.find('.ifl-output').nodes[0].text, `The answer: ${options.find(o => o.works).name.toLowerCase()}`);
   assert.ok(!page.find('.ifl-output').text.includes('the trace right') && !page.find('.ifl-output').text.includes('misread'));
   assert.ok(page.find('.ifl-next'));
+  assert.doesNotMatch(page.root.text, /null|undefined|false|your pick/, 'no stray value, and no claim that this was a pick');
 });
 
 test('a saved Detective mode opens without taking the focus; choosing it moves the focus to the case', async () => {

@@ -48,7 +48,7 @@
 .ifl-actions .button { margin-top: 0; }
 .ifl-try { margin-right: auto; } /* sits beside Run; Previous/Next stay at the far end */
 .ifl-nav { display: flex; gap: 18px; }
-.ifl-bar .ifl-nav { flex-wrap: wrap; gap: 8px 18px; }
+.ifl-modes { display: flex; flex-wrap: wrap; gap: 8px 18px; }
 
 .ifl-form fieldset { border: 0; margin: 0 0 16px; padding: 0; min-width: 0; }
 .ifl-form legend { font: 600 0.625rem var(--mono, Consolas, monospace); letter-spacing: 1px; text-transform: uppercase; color: var(--ifl-muted); margin-bottom: 8px; padding: 0; }

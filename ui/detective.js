@@ -125,12 +125,12 @@ export function detective({ h, traceRow, traceBox, recordTable, recordRows, subH
         : [how, same ? `${idle} The run went exactly as before.` : `It changed the run, but not enough: ${result.verdict.problems.join('; ')}.`];
       const heading = subHeading(said ? (works ? 'Case solved: ' : 'Not this one: ') : 'The answer: ', name.toLowerCase());
       heading.setAttribute('tabindex', '-1');
-      output.replaceChildren(heading,
+      output.replaceChildren(...[heading,
         said && h('p', { class: 'ifl-summary' }, right ? 'You read the trace right: ' : 'You misread the trace: ', right ? said.text : works ? 'the reason is below.' : 'look at it again.',
           right && works && several && ' More than one thing went wrong here.'),
         h('div', { class: `ifl-verdict ${result.verdict.ok ? 'ifl-ok' : result.verdict.visible ? 'ifl-visible' : 'ifl-silent'}` },
           h('p', { class: 'ifl-verdict-head' }, result.verdict.summary),
-          table('With your pick', result),
+          table(`With ${name.toLowerCase()}`, result),
           h('p', { class: 'ifl-lesson' }, h('strong', {}, 'Why: '), why.filter(Boolean).join(' '))),
         h('div', { class: 'ifl-actions' }, open
           ? index + 1 < cases.length
@@ -138,7 +138,8 @@ export function detective({ h, traceRow, traceBox, recordTable, recordRows, subH
             : h('p', { class: 'ifl-summary' }, 'That was the last case.')
           : h('button', { type: 'button', class: 'ifl-link ifl-answer', onclick: () => answer(options.find(o => o.works), null) }, 'Show me the answer')),
         h('p', { class: 'ifl-kicker' }, 'The same case, with ', name.toLowerCase()),
-        traceBox(h('ol', { class: 'ifl-trace' }, traceRows(result, open)), 'Event trace with your pick'));
+        traceBox(h('ol', { class: 'ifl-trace' }, traceRows(result, open)), `Event trace with ${name.toLowerCase()}`),
+      ].filter(Boolean)); // replaceChildren would print a missing line as "null"
       output.hidden = false;
       heading.focus();
     }
