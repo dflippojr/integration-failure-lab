@@ -106,15 +106,35 @@ public record Scenario(String id, int order, String title, Failures failures, Sa
     }
 
     /**
-     * A scenario from {@code scenarios/*.json}, whose id names its exported trace file. In-memory scenarios, such as
+     * A scenario from {@code scenarios/*.json}, whose id names its exported trace file and whose own
+     * fields are checked before {@link #fromMap}'s rules. In-memory scenarios, such as
      * the differential test's combinations ({@code timeout-paid-all__retry0+no-deadLetter}), use {@link #fromMap}.
      */
     public static Scenario fromFile(Map<String, Object> json) {
-        Object id = json.get("id");
-        if (!(id instanceof String s && ID_SHAPE.matcher(s).matches())) {
-            throw new Refused(id, "id", "id must be lowercase letters, digits and single hyphens");
-        }
+        Refusal refused = fileRefusal(json);
+        if (refused != null) throw new Refused(json.get("id"), refused.rule(), refused.reason());
         return fromMap(json);
+    }
+
+    /**
+     * The first rule broken by a field that only a scenario file carries, or null: engine/rules.js fileRefusal() checks the
+     * same fields in the same order, so the build refuses the same files (#217). An absent title, order or expect is fine;
+     * null is not.
+     */
+    private static Refusal fileRefusal(Map<String, Object> json) {
+        if (!(json.get("id") instanceof String id && ID_SHAPE.matcher(id).matches())) {
+            return new Refusal("id", "id must be lowercase letters, digits and single hyphens");
+        }
+        if (json.containsKey("title") && !(json.get("title") instanceof String)) {
+            return unsupported("title", json.get("title"), "a string");
+        }
+        if (json.containsKey("order") && !(json.get("order") instanceof Number)) {
+            return unsupported("order", json.get("order"), "a number");
+        }
+        if (json.containsKey("expect") && !(json.get("expect") instanceof Map)) {
+            return unsupported("expect", json.get("expect"), "an object");
+        }
+        return null;
     }
 
     @SuppressWarnings("unchecked")

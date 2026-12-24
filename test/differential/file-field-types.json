@@ -1,0 +1,11 @@
+{
+  "samples": {"null":null,"boolean":true,"number":1,"string":"x","list":[],"object":{}},
+  "accepts": {
+    "id": ["string"],
+    "title": ["absent","string"],
+    "order": ["absent","number"],
+    "expect": ["absent","object"],
+    "failures": ["absent","null","object"],
+    "safeguards": ["absent","null","object"]
+  }
+}
