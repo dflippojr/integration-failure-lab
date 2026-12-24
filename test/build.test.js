@@ -7,6 +7,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symli
 import { tmpdir } from 'node:os';
 import { join, parse } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { shown } from '../engine/rules.js';
 import { browserScenarios } from '../scripts/scenarios.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -65,7 +66,10 @@ test('browserScenarios refuses a scenario the Java runner would refuse, with the
 // #217: the fields only a scenario file carries. ScenarioFilesTest runs the same two tables through Scenario.fromFile, so
 // the build and the Java runner refuse the same files by the same rule.
 const table = name => JSON.parse(readFileSync(join(root, 'test', 'differential', name), 'utf8'));
-const refusedAt = (file, rule) => ({ message: new RegExp(`^Scenario ${file.id}: (?:Unsupported )?${rule}\\b`) });
+const refusedAt = (file, rule) => error => {
+  assert.ok(error.message.startsWith(`Scenario ${shown(file.id)}: Unsupported ${rule} "`), error.message);
+  return true;
+};
 
 for (const { name, file, refused } of table('file-refusals.json')) {
   test(`browserScenarios refuses the file ${name}, naming the scenario and ${refused}`, () => {
