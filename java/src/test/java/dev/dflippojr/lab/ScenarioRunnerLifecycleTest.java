@@ -226,7 +226,7 @@ class ScenarioRunnerLifecycleTest {
     /** The limit follows lab.time-scale, so every accepted differential scale can finish its longest run (#218). */
     @ParameterizedTest(name = "scale {0}: {1} s")
     @CsvSource({"0.005, 30", "0.25, 30", "0.5, 60", "1, 120"})
-    void scenarioLimitFollowsTheTimeScaleButIsNeverUnderThirtySeconds(double timeScale, long seconds) {
+    void limitFollowsTheTimeScale(double timeScale, long seconds) {
         LabProperties props = new LabProperties(null, null, timeScale, 0, 0, null, 0, 0, null, null, 0);
         ScenarioRunner runner = new ScenarioRunner(new ClaimStore(), new RunContext(), props, new MockEnvironment());
         assertThat(runner.scenarioLimit()).isEqualTo(Duration.ofSeconds(seconds));
