@@ -31,6 +31,8 @@ test('disposable UI verifies ownership, refuses reuse, and tears down idempotent
   assert.throws(() => invoke(['start']), /Disposable directory exists/);
   assert.equal((await fetch('http://127.0.0.1:4193/')).status, 200);
   assert.equal((await fetch('http://127.0.0.1:4193/scenarios.js')).status, 200);
+  assert.equal((await fetch('http://127.0.0.1:4193/storm.js?1')).status, 200, 'a query leaves the name alone');
+  assert.equal((await fetch('http://127.0.0.1:4193/not-an-asset?storm.js')).status, 404);
   assert.equal((await fetch('http://127.0.0.1:4193/not-an-asset')).status, 404);
   // A tampered/stale handle must never stop a process with different ownership.
   writeFileSync(handle, JSON.stringify({ ...JSON.parse(saved), id: 'wrong-owner' }));
