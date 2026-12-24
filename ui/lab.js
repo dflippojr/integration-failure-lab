@@ -247,6 +247,7 @@ export function mountLab(root, { headingLevel = 3, scenario } = {}) {
     } catch {
       if (state.pending !== request) return;
       status.replaceChildren('The cases could not be loaded. ', h('button', { type: 'button', onclick: () => render(undefined, true) }, 'Try again'));
+      if (focus) status.querySelector('button').focus();
     }
   }
 

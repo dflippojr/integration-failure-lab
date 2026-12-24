@@ -23,8 +23,11 @@ test.beforeEach(async ({ page, colorScheme }) => {
 });
 
 test('nothing in the page, its address, title, storage or accessibility tree gives a case away', async ({ page }) => {
+  // A slow network: the cases arrive well after the mode opens.
+  await page.route('**/detective.js', async route => { await new Promise(resolve => setTimeout(resolve, 300)); await route.continue(); });
   await start(page);
   const cases = page.getByRole('group', { name: 'Cases', exact: true }).getByRole('button');
+  await expect(heading(page, /^Case 1 of /)).toBeVisible();
   expect(await cases.count()).toBeGreaterThanOrEqual(6);
   const secrets = [...SCENARIOS.flatMap(({ id, title, summary, lesson }) => [id, title, summary, lesson]),
     'was lost', 'poison', 'retry limit', 'renamed', 'amountPaid', 'as text', 'held up', 'did not answer', 'Also works'].map(s => s.toLowerCase());
@@ -138,8 +141,10 @@ test('when the cases cannot load, the page says so and the other modes still wor
   await page.route('**/detective.js', route => route.fulfill({ status: 503, body: 'Synthetic unavailable module' }));
   await start(page);
   await expect(page.getByRole('status', { name: 'Replay status' })).toContainText('The cases could not be loaded.');
-  await page.getByRole('button', { name: 'Try again', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Try again', exact: true })).toBeFocused();
+  await page.keyboard.press('Enter');
   await expect(page.getByRole('status', { name: 'Replay status' })).toContainText('The cases could not be loaded.');
+  await expect(page.getByRole('button', { name: 'Try again', exact: true })).toBeFocused();
   await page.getByRole('button', { name: 'Switch to guided', exact: true }).click();
   await page.getByRole('button', { name: 'Run scenario', exact: true }).click();
   await expect(page.locator('.ifl-final-state')).toBeVisible();
