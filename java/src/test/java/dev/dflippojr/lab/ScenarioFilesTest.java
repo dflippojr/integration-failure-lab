@@ -4,13 +4,20 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.IOException;
+import java.lang.reflect.RecordComponent;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
+import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestFactory;
 import org.junit.jupiter.api.io.TempDir;
 
+import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
 class ScenarioFilesTest {
@@ -61,5 +68,48 @@ class ScenarioFilesTest {
         Path export = scratch.resolve("export");
         files(scratch).write(export, "1a-transient-timeout.json", Map.of("ok", true));
         assertThat(export.resolve("1a-transient-timeout.json")).exists();
+    }
+
+    // The build's rows (#217): test/build.test.js runs both tables through browserScenarios().
+    private static final Path TABLES = Path.of("..", "test", "differential");
+
+    @TestFactory
+    Stream<DynamicTest> everyFileOfTheSharedTableIsRefusedByItsRule() {
+        List<Map<String, Object>> rows = JsonMapper.shared().readValue(TABLES.resolve("file-refusals.json").toFile(), new TypeReference<>() {
+        });
+        return rows.stream().map(row -> DynamicTest.dynamicTest((String) row.get("name"), () -> {
+            @SuppressWarnings("unchecked")
+            Map<String, Object> file = (Map<String, Object>) row.get("file");
+            assertThat(ruleRefusing(file)).isEqualTo(row.get("refused"));
+        }));
+    }
+
+    @Test
+    void eachFieldAcceptsExactlyTheJsonTypesTheSharedTableLists() {
+        FieldTypes table = JsonMapper.shared().readValue(TABLES.resolve("file-field-types.json").toFile(), FieldTypes.class);
+        assertThat(table.accepts().keySet()).as("every field this runner reads has a row")
+                .containsExactlyInAnyOrderElementsOf(Stream.of(Scenario.class.getRecordComponents()).map(RecordComponent::getName).toList());
+        table.accepts().forEach((field, types) -> {
+            Map<String, Object> file = new HashMap<>(Map.of("id", "zz"));
+            file.remove(field);
+            assertThat(ruleRefusing(file)).as(field + ": absent").isEqualTo(types.contains("absent") ? null : field);
+            table.samples().forEach((type, value) -> {
+                file.put(field, value);
+                assertThat(ruleRefusing(file)).as(field + ": " + type).isEqualTo(types.contains(type) ? null : field);
+            });
+        });
+    }
+
+    record FieldTypes(Map<String, Object> samples, Map<String, List<String>> accepts) {
+    }
+
+    /** The rule that refuses this file, or null when it loads. Any other exception fails the test. */
+    private static String ruleRefusing(Map<String, Object> file) {
+        try {
+            Scenario.fromFile(file);
+            return null;
+        } catch (Scenario.Refused e) {
+            return e.rule();
+        }
     }
 }

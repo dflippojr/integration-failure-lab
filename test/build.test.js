@@ -62,6 +62,34 @@ test('browserScenarios refuses a scenario the Java runner would refuse, with the
   assert.equal(browserScenarios([{ ...scenario, failures: {}, safeguards: { retryLimit: 5 } }]).length, 1);
 });
 
+// #217: the fields only a scenario file carries. ScenarioFilesTest runs the same two tables through Scenario.fromFile, so
+// the build and the Java runner refuse the same files by the same rule.
+const table = name => JSON.parse(readFileSync(join(root, 'test', 'differential', name), 'utf8'));
+const refusedAt = (file, rule) => ({ message: new RegExp(`^Scenario ${file.id}: (?:Unsupported )?${rule}\\b`) });
+
+for (const { name, file, refused } of table('file-refusals.json')) {
+  test(`browserScenarios refuses the file ${name}, naming the scenario and ${refused}`, () => {
+    assert.throws(() => browserScenarios([{ summary: 'S', lesson: 'A lesson.', ...file }]), refusedAt(file, refused));
+  });
+}
+
+test('browserScenarios accepts exactly the JSON types that file-field-types.json lists for each field', () => {
+  const { samples, accepts } = table('file-field-types.json');
+  for (const [field, types] of Object.entries(accepts)) {
+    for (const type of ['absent', ...Object.keys(samples)]) {
+      const file = { id: 'zz', lesson: 'A lesson.', [field]: samples[type] };
+      if (type === 'absent') delete file[field];
+      const load = () => browserScenarios([file]);
+      if (types.includes(type)) assert.equal(load().length, 1, `${field}: ${type}`);
+      else assert.throws(load, refusedAt(file, field), `${field}: ${type}`);
+    }
+  }
+});
+
+test('browserScenarios names a refused id that has no text of its own', () => {
+  assert.throws(() => browserScenarios([{ id: { toString: 1 }, lesson: 'A lesson.' }]), { message: /^Scenario \[object Object\]: Unsupported id / });
+});
+
 test('browserScenarios keeps only the browser fields, and refuses a scenario whose lesson is missing or blank', () => {
   const scenario = { id: 'zz', title: 'T', summary: 'S', order: 1, failures: {}, safeguards: {}, expect: {}, lesson: 'A lesson.' };
   assert.deepEqual(browserScenarios([scenario]), [{ id: 'zz', title: 'T', summary: 'S', failures: {}, safeguards: {}, lesson: 'A lesson.' }]);
@@ -115,7 +143,7 @@ test('site build refuses a dirty checkout and writes nothing', () => {
 
 test('dist and test builds mark a dirty checkout instead of refusing it', () => {
   const head = git('rev-parse', 'HEAD');
-  writeFileSync(join(lab, 'scenarios', 'zz-untracked.json'), '{"lesson":"Untracked fixture."}');
+  writeFileSync(join(lab, 'scenarios', 'zz-untracked.json'), '{"id":"zz-untracked","lesson":"Untracked fixture."}');
   try {
     for (const [target, dir] of [['dist', 'dist'], ['test', 'dist-test']]) {
       const run = node('build.mjs', target);
@@ -131,7 +159,7 @@ test('dist and test builds mark a dirty checkout instead of refusing it', () => 
 test('an untracked file is dirty even when status.showUntrackedFiles=no hides it', () => {
   const head = git('rev-parse', 'HEAD');
   git('config', 'status.showUntrackedFiles', 'no');
-  writeFileSync(join(lab, 'scenarios', 'zz-untracked.json'), '{"lesson":"Untracked fixture."}');
+  writeFileSync(join(lab, 'scenarios', 'zz-untracked.json'), '{"id":"zz-untracked","lesson":"Untracked fixture."}');
   try {
     assert.equal(git('status', '--porcelain'), '', 'plain porcelain status hides the untracked file under this configuration');
     const site = node('build.mjs', 'site');
