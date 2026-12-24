@@ -62,11 +62,11 @@ test('the outcome turns on the capacity alone, at the size of the crowd', () => 
   }
 });
 
-test('7b does not hang on its seed: at least 95 in 100 seeds deliver the claim', () => {
+test('7b does not hang on its seed: 984 of the first 1,000 deliver the claim', () => {
   let delivered = 0;
   for (let jitterSeed = 1; jitterSeed <= 1000; jitterSeed++) if (run(inStep, { jitterSeed }).verdict.ok) delivered++;
-  assert.ok(delivered >= 950, `${delivered} of 1000`);
-  assert.ok(delivered < 1000, 'spread lowers the odds of a pile-up, it does not rule one out (the lesson of 7b)');
+  // Not all of them: spread lowers the odds of a pile-up, it does not rule one out (the lesson of 7b). docs/SCENARIOS.md has the number.
+  assert.equal(delivered, 984);
 });
 
 test('the same seed gives the same trace, and another seed another one', () => {

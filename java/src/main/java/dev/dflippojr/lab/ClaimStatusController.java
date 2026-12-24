@@ -22,7 +22,8 @@ import org.springframework.web.bind.annotation.RestController;
  * request with its run's epoch, so a request held up before it reached this handler, which its run
  * never counted, is dropped too when it arrives after its run has ended. The runner also numbers each
  * request, so this handler can tell the run's timeline when a request is delayed, held or processed
- * ({@link RunContext.Gate}); the timeline, not a sleep, ends an out-of-order delay during a run.
+ * ({@link RunContext.Gate}); the timeline, not a sleep, ends an out-of-order delay during a run. An
+ * overloaded service ({@link ServiceLoad}) refuses with a 503 what it has no room for.
  */
 @RestController
 public class ClaimStatusController {
@@ -86,6 +87,19 @@ public class ClaimStatusController {
     private Reply process(ClaimEvent event, int attempt, Long send, RunContext.Run owner) throws InterruptedException {
         Scenario scenario = owner.scenario();
         Trace trace = owner.trace();
+        ServiceLoad load = owner.load();
+        if (load != null && send != null) {
+            boolean gotThrough = owner.hold(send, props.scaledMicros(LabProperties.ENGINE_LATENCY_MS))
+                    && load.arrive(send) && owner.hold(send, load.serviceMicros());
+            if (!gotThrough) {
+                load.refused(event, attempt);
+                return new Reply(503, 0);
+            }
+            if (!event.ofTheClaim()) {
+                load.servedAnotherClient();
+                return new Reply(200, 0);
+            }
+        }
         if (scenario.failures().delayed(event.type(), attempt)) {
             // The intended reordering: later requests overtake this one while the run's timeline holds it.
             owner.delay(send, props.reorderDelayMs());

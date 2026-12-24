@@ -1,0 +1,255 @@
+{
+  "scenarioId" : "7a-retry-storm",
+  "mode" : "executed",
+  "generatedAt" : "2026-12-24T18:54:55.819192380Z",
+  "warmupMs" : 8,
+  "runtime" : {
+    "transport" : "HTTP/1.1 on localhost (JDK HttpClient -> embedded Tomcat)",
+    "java" : "21.0.13.1+2-1-26.04.1-Ubuntu",
+    "springBoot" : "4.2.0"
+  },
+  "timing" : {
+    "timeoutMs" : 500,
+    "backoffBaseMs" : 250,
+    "sendAtMs" : [ 0, 25, 50 ],
+    "reorderDelayMs" : 125,
+    "replayDelayMs" : 1250,
+    "timeScale" : 0.25
+  },
+  "guards" : {
+    "retryLimit" : 3,
+    "backoff" : "exponential",
+    "idempotency" : false,
+    "ordering" : false,
+    "schemaValidation" : false,
+    "deadLetter" : true,
+    "replayAfterFix" : false
+  },
+  "trace" : [ {
+    "t" : 3,
+    "actor" : "producer",
+    "kind" : "emit",
+    "eventId" : "E1",
+    "eventType" : "ClaimSubmitted",
+    "seq" : 1
+  }, {
+    "t" : 3,
+    "actor" : "queue",
+    "kind" : "send",
+    "eventId" : "E1",
+    "eventType" : "ClaimSubmitted",
+    "attempt" : 1
+  }, {
+    "t" : 28,
+    "actor" : "producer",
+    "kind" : "emit",
+    "eventId" : "E2",
+    "eventType" : "ClaimAccepted",
+    "seq" : 2
+  }, {
+    "t" : 28,
+    "actor" : "queue",
+    "kind" : "send",
+    "eventId" : "E2",
+    "eventType" : "ClaimAccepted",
+    "attempt" : 1
+  }, {
+    "t" : 47,
+    "actor" : "downstream",
+    "kind" : "apply",
+    "eventId" : "E1",
+    "eventType" : "ClaimSubmitted",
+    "status" : "Submitted",
+    "paidCents" : 0
+  }, {
+    "t" : 47,
+    "actor" : "downstream",
+    "kind" : "ack",
+    "eventId" : "E1",
+    "eventType" : "ClaimSubmitted",
+    "attempt" : 1
+  }, {
+    "t" : 53,
+    "actor" : "producer",
+    "kind" : "emit",
+    "eventId" : "E3",
+    "eventType" : "ClaimPaid",
+    "seq" : 3
+  }, {
+    "t" : 67,
+    "actor" : "queue",
+    "kind" : "send",
+    "eventId" : "E3",
+    "eventType" : "ClaimPaid",
+    "attempt" : 1
+  }, {
+    "t" : 100,
+    "actor" : "downstream",
+    "kind" : "apply",
+    "eventId" : "E2",
+    "eventType" : "ClaimAccepted",
+    "status" : "Accepted",
+    "paidCents" : 0
+  }, {
+    "t" : 100,
+    "actor" : "downstream",
+    "kind" : "ack",
+    "eventId" : "E2",
+    "eventType" : "ClaimAccepted",
+    "attempt" : 1
+  }, {
+    "t" : 103,
+    "actor" : "downstream",
+    "kind" : "outage",
+    "eventId" : null,
+    "eventType" : null,
+    "note" : "the service is down"
+  }, {
+    "t" : 109,
+    "actor" : "downstream",
+    "kind" : "refused",
+    "eventId" : "E3",
+    "eventType" : "ClaimPaid",
+    "attempt" : 1,
+    "note" : "503: the service is down"
+  }, {
+    "t" : 116,
+    "actor" : "queue",
+    "kind" : "retry-scheduled",
+    "eventId" : "E3",
+    "eventType" : "ClaimPaid",
+    "attempt" : 1,
+    "note" : "retry in 250 ms"
+  }, {
+    "t" : 230,
+    "actor" : "downstream",
+    "kind" : "recovered",
+    "eventId" : null,
+    "eventType" : null,
+    "note" : "back up after refusing 12 requests"
+  }, {
+    "t" : 367,
+    "actor" : "queue",
+    "kind" : "send",
+    "eventId" : "E3",
+    "eventType" : "ClaimPaid",
+    "attempt" : 2
+  }, {
+    "t" : 438,
+    "actor" : "downstream",
+    "kind" : "overloaded",
+    "eventId" : null,
+    "eventType" : null,
+    "note" : "4 requests at once, room for 3: the service falls over"
+  }, {
+    "t" : 443,
+    "actor" : "downstream",
+    "kind" : "refused",
+    "eventId" : "E3",
+    "eventType" : "ClaimPaid",
+    "attempt" : 2,
+    "note" : "503: the service is down"
+  }, {
+    "t" : 447,
+    "actor" : "queue",
+    "kind" : "retry-scheduled",
+    "eventId" : "E3",
+    "eventType" : "ClaimPaid",
+    "attempt" : 2,
+    "note" : "retry in 500 ms"
+  }, {
+    "t" : 563,
+    "actor" : "downstream",
+    "kind" : "recovered",
+    "eventId" : null,
+    "eventType" : null,
+    "note" : "back up after refusing 12 requests"
+  }, {
+    "t" : 947,
+    "actor" : "queue",
+    "kind" : "send",
+    "eventId" : "E3",
+    "eventType" : "ClaimPaid",
+    "attempt" : 3
+  }, {
+    "t" : 1018,
+    "actor" : "downstream",
+    "kind" : "overloaded",
+    "eventId" : null,
+    "eventType" : null,
+    "note" : "4 requests at once, room for 3: the service falls over"
+  }, {
+    "t" : 1019,
+    "actor" : "downstream",
+    "kind" : "refused",
+    "eventId" : "E3",
+    "eventType" : "ClaimPaid",
+    "attempt" : 3,
+    "note" : "503: the service is down"
+  }, {
+    "t" : 1021,
+    "actor" : "queue",
+    "kind" : "retry-scheduled",
+    "eventId" : "E3",
+    "eventType" : "ClaimPaid",
+    "attempt" : 3,
+    "note" : "retry in 1000 ms"
+  }, {
+    "t" : 1143,
+    "actor" : "downstream",
+    "kind" : "recovered",
+    "eventId" : null,
+    "eventType" : null,
+    "note" : "back up after refusing 12 requests"
+  }, {
+    "t" : 2022,
+    "actor" : "queue",
+    "kind" : "send",
+    "eventId" : "E3",
+    "eventType" : "ClaimPaid",
+    "attempt" : 4
+  }, {
+    "t" : 2105,
+    "actor" : "downstream",
+    "kind" : "overloaded",
+    "eventId" : null,
+    "eventType" : null,
+    "note" : "4 requests at once, room for 3: the service falls over"
+  }, {
+    "t" : 2107,
+    "actor" : "downstream",
+    "kind" : "refused",
+    "eventId" : "E3",
+    "eventType" : "ClaimPaid",
+    "attempt" : 4,
+    "note" : "503: the service is down"
+  }, {
+    "t" : 2109,
+    "actor" : "queue",
+    "kind" : "dead-letter",
+    "eventId" : "E3",
+    "eventType" : "ClaimPaid",
+    "attempt" : 4,
+    "note" : "retry limit (3) reached"
+  }, {
+    "t" : 2230,
+    "actor" : "downstream",
+    "kind" : "recovered",
+    "eventId" : null,
+    "eventType" : null,
+    "note" : "back up after refusing 12 requests"
+  } ],
+  "record" : {
+    "status" : "Accepted",
+    "paidCents" : 0,
+    "applied" : [ "E1", "E2" ]
+  },
+  "dlq" : [ {
+    "eventId" : "E3",
+    "eventType" : "ClaimPaid",
+    "reason" : "retry limit (3) reached",
+    "attempts" : 4
+  } ],
+  "dropped" : [ ],
+  "buffered" : [ ]
+}

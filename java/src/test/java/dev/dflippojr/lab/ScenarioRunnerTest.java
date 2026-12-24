@@ -31,14 +31,16 @@ class ScenarioRunnerTest {
     @TestFactory
     Stream<DynamicTest> everyScenarioMatchesItsExpectation() throws Exception {
         List<Scenario> scenarios = files.load();
-        assertThat(scenarios).hasSize(12);
+        assertThat(scenarios).hasSize(14);
         Map<String, List<String>> requiredKinds = Map.of(
                 "2a-duplicate", List.of("ack-lost"),
                 "2b-duplicate-idempotent", List.of("ack-lost", "dedupe"),
                 "3b-out-of-order-buffered", List.of("buffer", "release"),
                 "5b-schema-change-validated", List.of("reject", "dead-letter"),
                 "6a-poison-message", List.of("reject", "retry-scheduled", "dead-letter"),
-                "6b-poison-message-replay", List.of("dead-letter", "replay", "apply"));
+                "6b-poison-message-replay", List.of("dead-letter", "replay", "apply"),
+                "7a-retry-storm", List.of("outage", "refused", "overloaded", "recovered", "dead-letter"),
+                "7b-retry-storm-jitter", List.of("outage", "refused", "recovered", "served"));
         return scenarios.stream().map(s -> DynamicTest.dynamicTest(s.id(), () -> {
             Map<String, Object> result = runner.run(s);
             @SuppressWarnings("unchecked")

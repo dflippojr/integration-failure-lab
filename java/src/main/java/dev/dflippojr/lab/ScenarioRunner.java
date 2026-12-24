@@ -97,16 +97,20 @@ public class ScenarioRunner {
         Trace trace = new Trace();
         RunContext.Run run = context.begin(scenario, trace, store.reset());
 
-        ScheduledExecutorService scheduler = newDeliveryScheduler();
+        Scenario.Overload overload = scenario.failures().overload();
+        // An overloaded service holds the requests of all its clients at once, each on a thread of its own here.
+        ScheduledExecutorService scheduler = overload == null ? newDeliveryScheduler()
+                : Executors.newScheduledThreadPool(ClaimEvent.sequence().size() + overload.clients());
         Delivery delivery = new Delivery(client, scenario, timeouts, trace, run, scheduler);
         run.attach(delivery);
+        if (overload != null) run.attach(new ServiceLoad(overload, delivery, trace, props));
         try {
             List<ClaimEvent> events = ClaimEvent.sequence();
             events.forEach(e -> delivery.originals.put(e.eventId(), e));
             for (int i = 0; i < events.size(); i++) {
                 ClaimEvent event = producerPayload(events.get(i), scenario.failures());
-                long sendAt = props.sendAtMs().get(i);
-                delivery.at(sendAt, sendAt, event, "producer emission of " + describe(event), () -> {
+                long sendAt = micros(props.sendAtMs().get(i));
+                delivery.at(sendAt, sendAt, event.seq(), "producer emission of " + describe(event), () -> {
                     trace.log("producer", "emit", event, "seq", event.seq());
                     delivery.send(event, 1);
                 });
@@ -202,6 +206,10 @@ public class ScenarioRunner {
         }
     }
 
+    private static long micros(long ms) {
+        return TimeUnit.MILLISECONDS.toMicros(ms);
+    }
+
     private static String describe(ClaimEvent event) {
         return event.eventId() + " (" + event.type() + ")";
     }
@@ -251,13 +259,18 @@ public class ScenarioRunner {
     /**
      * One step of a run on its logical timeline: a producer emission, a retry, a replay, the end of an
      * out-of-order delay, or what the sender does with an answer or a timeout. Steps run in order of their
-     * logical due time, then event, then creation.
+     * logical due time, then sender, then creation. Times are in microseconds, so that the engine's milliseconds
+     * keep their order and their distances at the time scale.
      */
     private static final class Step {
+        /** A step of the service itself: it goes before any request due at the same time. */
+        static final int SERVICE = 0;
+
         static final Comparator<Step> ORDER = Comparator.<Step>comparingLong(s -> s.due)
                 .thenComparingInt(s -> s.seq).thenComparingLong(s -> s.created);
 
         long due;
+        /** Whose step it is: the event's seq, which every client of an overloaded service has its own of, or {@link #SERVICE}. */
         final int seq;
         /** Creation number: the last tie-breaker. */
         final long created;
@@ -284,8 +297,12 @@ public class ScenarioRunner {
         final long sentNanos = System.nanoTime();
         /** What the sender does next: due at the timeout until the answer is in. */
         final Step answer;
-        long delayMs;
+        /** How long after {@link #at} the request got to where it is now: its delays and holds so far, in microseconds. */
+        long delay;
         CompletableFuture<Boolean> release;
+        /** The step that ends the hold of a request in an overloaded service, and whether the service put it out first. */
+        Step end;
+        boolean evicted;
         /** In transit or being processed, so the timeline must wait for it. */
         boolean moving = true;
         boolean answered;
@@ -331,8 +348,13 @@ public class ScenarioRunner {
         private boolean started;
         private boolean draining;
         private boolean stopped;
-        /** The logical time of the step running now; only the thread running it uses this. */
+        /**
+         * The logical time of the step that ran last. No other step runs before the requests that one set going are held
+         * or answered, so it is also the time at which the downstream handles them.
+         */
         private long now;
+        /** The other clients of an overloaded service have started. */
+        private boolean stormed;
         /** Events not yet applied, dead-lettered without a pending replay, or dropped. */
         private int unsettled = ClaimEvent.sequence().size();
         /** The first failure of the run; later ones are attached to it as suppressed. */
@@ -352,8 +374,8 @@ public class ScenarioRunner {
          * Schedules work whose unexpected failure ends the run. Futures are not kept: each task reports
          * into this delivery, which {@link #await} watches, so nothing is lost to an unobserved future.
          */
-        void schedule(String what, Runnable task, long delayMs) {
-            scheduler.schedule(() -> guard(what, task), delayMs, TimeUnit.MILLISECONDS);
+        void schedule(String what, Runnable task, long delay) {
+            scheduler.schedule(() -> guard(what, task), delay, TimeUnit.MICROSECONDS);
         }
 
         /** Runs work whose unexpected failure ends the run, on whichever thread got to it. */
@@ -372,15 +394,15 @@ public class ScenarioRunner {
         }
 
         /**
-         * Adds a step for the event at logical time {@code due}, in ms from the start of the run, that becomes
-         * ready {@code waitMs} from now. The logical time orders steps; the wait keeps wall-clock timing.
+         * Adds a step for the sender {@code seq} at logical time {@code due}, in microseconds from the start of the run,
+         * that becomes ready {@code wait} microseconds from now. The logical time orders steps; the wait keeps wall-clock timing.
          */
-        void at(long due, long waitMs, ClaimEvent event, String what, Runnable task) {
+        void at(long due, long wait, int seq, String what, Runnable task) {
             Step step;
             synchronized (this) {
-                step = add(due, event, what, task);
+                step = add(due, seq, what, task);
             }
-            ready(step, waitMs);
+            ready(step, wait);
         }
 
         /**
@@ -388,20 +410,20 @@ public class ScenarioRunner {
          * changes what the timeline waits for can put the step that replaces it there in the same hold:
          * the timeline runs ahead of any step that is not on it.
          */
-        private Step add(long due, ClaimEvent event, String what, Runnable task) {
-            Step step = new Step(due, event.seq(), ++steps, what, task);
+        private Step add(long due, int seq, String what, Runnable task) {
+            Step step = new Step(due, seq, ++steps, what, task);
             timeline.add(step);
             return step;
         }
 
-        /** Makes the step ready {@code waitMs} from now. */
-        private void ready(Step step, long waitMs) {
+        /** Makes the step ready {@code wait} microseconds from now. */
+        private void ready(Step step, long wait) {
             schedule(step.what, () -> {
                 synchronized (this) {
                     step.ready = true;
                 }
                 drain();
-            }, waitMs);
+            }, wait);
         }
 
         /**
@@ -442,15 +464,30 @@ public class ScenarioRunner {
         /** Posts at once: an out-of-order delay is network time, held by the downstream after the read timeout starts. */
         void send(ClaimEvent event, int attempt) {
             String what = "delivery of " + describe(event) + " attempt " + attempt;
+            Scenario.Overload overload = scenario.failures().overload();
+            if (overload != null && !stormed && event.type().equals(overload.event())) storm(event, overload.clients() - 1);
             long id;
             synchronized (this) {
                 id = ++sends;
-                Step answer = new Step(now + props.timeoutMs(), event.seq(), ++steps, what, null);
+                Step answer = new Step(now + micros(props.timeoutMs()), event.seq(), ++steps, what, null);
                 timeline.add(answer);
                 requests.put(id, new Request(now, event, attempt, answer));
                 moving++;
             }
             schedule(what, () -> post(event, attempt, id), 0);
+        }
+
+        /**
+         * The first {@code event} of an overloaded service sets off: it finds the service down, and the other clients
+         * send theirs at the same moment. The run also waits until each of them is through or gives up.
+         */
+        private void storm(ClaimEvent event, int others) {
+            stormed = true;
+            later(props.scaledMicros(LabProperties.ENGINE_LATENCY_MS), "outage of the service", run.load()::outage);
+            synchronized (this) {
+                unsettled += others;
+            }
+            for (int i = 1; i <= others; i++) send(event.fromOtherClient(i), 1);
         }
 
         private void moving(Request request, boolean moving) {
@@ -471,7 +508,7 @@ public class ScenarioRunner {
                 if (request.answered) return;
                 request.answered = true;
                 timeline.remove(request.answer);
-                if (!timedOut) request.answer.due = request.at + request.delayMs;
+                if (!timedOut) request.answer.due = request.at + request.delay;
                 request.answer.task = next;
                 request.answer.ready = true;
                 timeline.add(request.answer);
@@ -489,9 +526,9 @@ public class ScenarioRunner {
         private void timeOut(Request request) {
             request.answered = true;
             request.answer.task = () -> onTimeout(request.event, request.attempt);
-            long waited = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - request.sentNanos);
+            long waited = TimeUnit.NANOSECONDS.toMicros(System.nanoTime() - request.sentNanos);
             try {
-                ready(request.answer, Math.max(0, props.timeoutMs() - waited));
+                ready(request.answer, Math.max(0, micros(props.timeoutMs()) - waited));
             } catch (RejectedExecutionException stopping) {
                 // The run is over; nothing waits for this answer.
             }
@@ -516,11 +553,11 @@ public class ScenarioRunner {
             synchronized (this) {
                 request = requests.get(send);
                 if (request == null || stopped) return delayMs;
-                request.delayMs = delayMs;
+                request.delay = micros(delayMs);
                 request.release = release;
                 // The timeline stops waiting for the request only as its end is on it; between the two, later
                 // steps, such as a timeout, would run ahead of the end of the delay.
-                end = add(request.at + delayMs, request.event, "end of the delay of request " + send, () -> {
+                end = add(request.at + request.delay, request.event.seq(), "end of the delay of request " + send, () -> {
                     synchronized (this) {
                         request.released = true;
                         moving(request, true);
@@ -531,7 +568,7 @@ public class ScenarioRunner {
                 if (timeouts == Timeouts.LOGICAL && delayMs >= props.timeoutMs()) timeOut(request);
             }
             try {
-                ready(end, delayMs);
+                ready(end, micros(delayMs));
             } catch (RejectedExecutionException stopping) {
                 release.complete(false);
             }
@@ -545,6 +582,68 @@ public class ScenarioRunner {
             }
             // The run stopped first: the downstream waits out the rest of the delay on its own.
             return released ? 0 : Math.max(0, delayMs - TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - parked));
+        }
+
+        @Override
+        public synchronized long now() {
+            return now;
+        }
+
+        @Override
+        public void later(long micros, String what, Runnable task) {
+            synchronized (this) {
+                unsettled++;
+            }
+            at(now() + micros, micros, Step.SERVICE, what, () -> {
+                task.run();
+                settled();
+            });
+        }
+
+        @Override
+        public boolean hold(long send, long micros) throws InterruptedException {
+            CompletableFuture<Boolean> release = new CompletableFuture<>();
+            Step end;
+            synchronized (this) {
+                Request request = requests.get(send);
+                if (request == null || stopped) return false;
+                request.delay += micros;
+                request.release = release;
+                request.released = false;
+                // As in delay(): the end of the hold is on the timeline before the timeline stops waiting for the request.
+                end = add(request.at + request.delay, request.event.seq(), "end of the hold of request " + send, () -> {
+                    synchronized (this) {
+                        request.released = true;
+                        moving(request, true);
+                    }
+                    release.complete(!request.evicted);
+                });
+                request.end = end;
+                moving(request, false);
+            }
+            try {
+                ready(end, micros);
+            } catch (RejectedExecutionException stopping) {
+                release.complete(false);
+            }
+            drain();
+            try {
+                return release.get();
+            } catch (ExecutionException impossible) {
+                throw new IllegalStateException(impossible);
+            }
+        }
+
+        @Override
+        public synchronized void evict(long send) {
+            Request request = requests.get(send);
+            // The timeline runs its end next, before anything later, rather than at the time it was due.
+            timeline.remove(request.end);
+            request.evicted = true;
+            request.delay = now - request.at;
+            request.end.due = now;
+            request.end.ready = true;
+            timeline.add(request.end);
         }
 
         @Override
@@ -627,17 +726,19 @@ public class ScenarioRunner {
         }
 
         private void post(ClaimEvent event, int attempt, long id) {
-            trace.log("queue", "send", event, "attempt", attempt);
+            if (event.ofTheClaim()) trace.log("queue", "send", event, "attempt", attempt);
             try {
                 postEvent(client, event, attempt, run.epoch(), id);
                 answered(id, false, this::settled);
             } catch (HttpClientErrorException rejected) {
                 answered(id, false, () -> giveUp(event, attempt, "rejected as non-retryable"));
             } catch (HttpServerErrorException failed) {
-                if (failed.getStatusCode().value() != 500) {
-                    answered(id, true, () -> onTimeout(event, attempt));
-                } else {
+                // 500: the event could not be processed; 503: the overloaded service refused it. Both are answers.
+                int status = failed.getStatusCode().value();
+                if (status == 500 || status == 503) {
                     answered(id, false, () -> retryOrGiveUp(event, attempt));
+                } else {
+                    answered(id, true, () -> onTimeout(event, attempt));
                 }
             } catch (RestClientException timeoutOrServerError) {
                 // shutdownNow interrupts in-flight sends: that is cancellation, not a delivery timeout.
@@ -658,12 +759,24 @@ public class ScenarioRunner {
         private void retryOrGiveUp(ClaimEvent event, int attempt) {
             Scenario.Safeguards guards = scenario.safeguards();
             if (attempt <= guards.retryLimit()) {
-                long wait = guards.backoffMs(props.backoffBaseMs(), attempt);
-                trace.log("queue", "retry-scheduled", event, "attempt", attempt, "note", "retry in " + wait + " ms");
-                at(now + wait, wait, event, "retry of " + describe(event) + " attempt " + (attempt + 1), () -> send(event, attempt + 1));
-            } else {
+                long wait = backoffMicros(guards, event.seq(), attempt);
+                if (event.ofTheClaim()) {
+                    trace.log("queue", "retry-scheduled", event, "attempt", attempt, "note", "retry in " + Math.round(wait / 1000.0) + " ms");
+                }
+                at(now() + wait, wait, event.seq(), "retry of " + describe(event) + " attempt " + (attempt + 1), () -> send(event, attempt + 1));
+            } else if (event.ofTheClaim()) {
                 giveUp(event, attempt, "retry limit (" + guards.retryLimit() + ") reached");
+            } else {
+                settled(); // another client gives up; what becomes of its message is its own business
             }
+        }
+
+        /** The wait before the next attempt: the whole backoff, or a random part of it drawn in the engine's milliseconds. */
+        private long backoffMicros(Scenario.Safeguards guards, int sender, int attempt) {
+            if (guards.jitterSeed() == null) return micros(guards.backoffMs(props.backoffBaseMs(), attempt));
+            long spread = Scenario.Safeguards.spreadMs(guards.jitterSeed(), sender, attempt,
+                    guards.backoffMs(LabProperties.ENGINE_BACKOFF_BASE_MS, attempt));
+            return spread * micros(props.backoffBaseMs()) / LabProperties.ENGINE_BACKOFF_BASE_MS;
         }
 
         /**
@@ -688,7 +801,8 @@ public class ScenarioRunner {
                 dlq.add(entry);
                 trace.log("queue", "dead-letter", event, "attempt", attempt, "note", reason);
                 if (scenario.safeguards().replayAfterFix() && replayed.add(event.eventId())) {
-                    at(now + props.replayDelayMs(), props.replayDelayMs(), event, "replay of " + describe(event), () -> replay(event, entry));
+                    long wait = micros(props.replayDelayMs());
+                    at(now() + wait, wait, event.seq(), "replay of " + describe(event), () -> replay(event, entry));
                     return; // the delivery is not finished until the replay settles
                 }
             } else {
