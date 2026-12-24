@@ -164,8 +164,9 @@
     .ifl-panes > .ifl-status { grid-area: status; padding: 20px 20px 0; font-size: 0.875rem; }
     .ifl-panes > .ifl-output { grid-area: output; min-width: 0; margin: 0; border-top: 0; padding: 20px; }
 
-    /* Controls pane: fourteen chips as two even rows, each group label above its tags, and the two Engine options as one row. */
+    /* Controls pane: fourteen chips as two even rows (touch-size chips need three), each group label above its tags, and the two Engine options as one row. */
     .ifl-panes .ifl-chips { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+    @media (pointer: coarse) { .ifl-panes .ifl-chips { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
     .ifl-panes .ifl-chip { padding-inline: 0; }
     .ifl-panes .ifl-tags, .ifl-panes .ifl-source { margin: 12px 0 0; }
     .ifl-panes .ifl-tag-label { flex-basis: 100%; }
