@@ -90,7 +90,7 @@ test('J3 recordings stay lazy, replay locally and retain source preference', asy
 });
 
 test('J3 unavailable recording offers retry and a working simulation', async ({ page }) => {
-  await page.route('**/executed.js', route => route.fulfill({ status: 503, body: 'Synthetic unavailable recording' }));
+  await page.route('**/executed.js*', route => route.fulfill({ status: 503, body: 'Synthetic unavailable recording' }));
   await guided(page);
   await page.getByRole('button', { name: 'Executed: Java / Spring', exact: true }).click();
   await page.getByRole('button', { name: 'Replay real run', exact: true }).click();

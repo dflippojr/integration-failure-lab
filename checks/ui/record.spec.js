@@ -1,12 +1,13 @@
 // The claim record on the narrowest phone (#236): whole words in every column, and no sideways scrolling.
 import { test, expect } from '@playwright/test';
 
-// Words of the visible record tables that are laid out on more than one line.
+// Words of the visible record tables that are laid out on more than one line. The heading "With dead-letter queue" may wrap
+// after its hyphen, as any text does; the claim's number, C-1001, may not.
 const brokenWords = page => page.locator('.ifl-record:visible').evaluateAll(tables => tables.flatMap(table => {
   const broken = [];
   const texts = document.createTreeWalker(table, NodeFilter.SHOW_TEXT);
   while (texts.nextNode()) {
-    for (const { 0: word, index } of texts.currentNode.data.matchAll(/\S+/g)) {
+    for (const { 0: word, index } of texts.currentNode.data.matchAll(/dead-|\S+/g)) {
       const range = document.createRange();
       range.setStart(texts.currentNode, index);
       range.setEnd(texts.currentNode, index + word.length);
@@ -51,10 +52,15 @@ test('every Detective record keeps its words whole at 320px, before and after an
     await expect(page.getByRole('heading', { name: new RegExp(`^Case ${i + 1} of `) })).toBeVisible();
     await whole(page, `case ${i + 1}`);
     await page.getByRole('radio', { name: /^The claim system did the work/ }).check();
-    await page.getByRole('radio', { name: /^Dead-letter queue|^Ordered consumer/ }).first().check();
-    await page.getByRole('button', { name: 'Test my answer', exact: true }).click();
-    await expect(page.locator('.ifl-output .ifl-record')).toBeVisible();
-    await whole(page, `case ${i + 1} answered`);
+    // The answer's table names the chosen safeguard, so every choice is another heading.
+    const safeguards = page.locator('.ifl-case fieldset').last().getByRole('radio');
+    expect(await safeguards.count()).toBeGreaterThan(1);
+    for (let j = 0; j < await safeguards.count(); j++) {
+      await safeguards.nth(j).check();
+      await page.getByRole('button', { name: 'Test my answer', exact: true }).click();
+      await expect(page.locator('.ifl-output .ifl-record')).toBeVisible();
+      await whole(page, `case ${i + 1}, choice ${j + 1}`);
+    }
   }
 });
 

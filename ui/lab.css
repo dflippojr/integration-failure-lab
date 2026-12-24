@@ -96,7 +96,11 @@
   .ifl-picker { grid-template-columns: 1fr; }
   .ifl-trace li { grid-template-columns: 52px 1fr; }
   .ifl-actor { display: none; }
-  .ifl-record tbody th { width: auto; }
+  /* Fixed columns, set by the first row: whole words at 320 px (#236), and a long value wraps in its own column. Balanced
+     headings, so that "Claim C-1001" wraps at its space instead of its hyphen. */
+  .ifl-record { table-layout: fixed; }
+  .ifl-record thead th { text-wrap: balance; }
+  .ifl-record thead th:first-child { box-sizing: border-box; width: 29%; }
 }
 
 .ifl-final-state { margin-top: 18px; border-top: 1px solid var(--ifl-line); padding-top: 16px; }
@@ -121,7 +125,7 @@
 .ifl-case .ifl-form { margin-top: 22px; }
 .ifl-case .ifl-form .ifl-check { align-items: flex-start; }
 .ifl-case .ifl-check input { margin-top: 0.3em; flex-shrink: 0; }
-.ifl-case .ifl-record tbody th { width: 72px; } /* keeps "applied" whole on a phone, and may still break at a large text size */
+.ifl-case .ifl-record tbody th { width: 72px; }
 .ifl-case .ifl-note { margin: 0 0 10px; }
 .ifl-title:focus-visible, .ifl-output :is(h3, h4, h5, h6):focus-visible { outline: 2px solid var(--ifl-green); outline-offset: 4px; }
 .ifl-output > :is(h3, h4, h5, h6) { font: 1.375rem var(--serif, Georgia, serif); margin: 0 0 8px; }

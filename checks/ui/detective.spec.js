@@ -25,7 +25,7 @@ test.beforeEach(async ({ page, colorScheme }) => {
 
 test('nothing in the page, its address, title, storage or accessibility tree gives a case away', async ({ page }) => {
   // A slow network: the cases arrive well after the mode opens.
-  await page.route('**/detective.js', async route => { await new Promise(resolve => setTimeout(resolve, 300)); await route.continue(); });
+  await page.route('**/detective.js*', async route => { await new Promise(resolve => setTimeout(resolve, 300)); await route.continue(); });
   await start(page);
   const cases = page.getByRole('group', { name: 'Cases', exact: true }).getByRole('button');
   await expect(heading(page, /^Case 1 of /)).toBeVisible();
@@ -139,7 +139,7 @@ test('the mode persists, switches to the other two, and the cases load only when
 });
 
 test('when the cases cannot load, the page says so and the other modes still work', async ({ page }) => {
-  await page.route('**/detective.js', route => route.fulfill({ status: 503, body: 'Synthetic unavailable module' }));
+  await page.route('**/detective.js*', route => route.fulfill({ status: 503, body: 'Synthetic unavailable module' }));
   await start(page);
   await expect(page.getByRole('status', { name: 'Replay status' })).toContainText('The cases could not be loaded.');
   await expect(page.getByRole('button', { name: 'Try again', exact: true })).toBeFocused();

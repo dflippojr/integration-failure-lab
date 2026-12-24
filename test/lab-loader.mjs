@@ -21,8 +21,9 @@ export function initialize({ built } = {}) {
 let request = 0;
 
 export async function resolve(specifier, context, nextResolve) {
-  if ([LAB, DETECTIVE].includes(context.parentURL) && Object.hasOwn(SIBLINGS, specifier)) {
-    const url = SIBLINGS[specifier] + (specifier === './executed.js' ? `?request=${++request}` : '');
+  const [name] = specifier.split('?'); // a retry asks at the same name with a query
+  if ([LAB, DETECTIVE].includes(context.parentURL) && Object.hasOwn(SIBLINGS, name)) {
+    const url = SIBLINGS[name] + (name === './executed.js' ? `?request=${++request}` : '');
     return { url, shortCircuit: true };
   }
   return nextResolve(specifier, context);
@@ -33,8 +34,8 @@ export async function load(url, context, nextLoad) {
   if (url === LAB) {
     // Reset only the module cache between independent tests, without duplicating source URLs
     // in lcov. Preserve source line positions; production receives no test-only reset hook.
-    const source = (await readFile(new URL(LAB), 'utf8')).replace('let recordings;',
-      'let recordings; globalThis.__resetRecordings = () => { recordings = null; };');
+    const source = (await readFile(new URL(LAB), 'utf8')).replace(/const loadRecordings = (.*);/,
+      'let loadRecordings = $1; globalThis.__resetRecordings = () => { loadRecordings = $1; };');
     return { format: 'module', shortCircuit: true, source };
   }
   if (url.startsWith(SIBLINGS['./executed.js'] + '?')) {
