@@ -24,7 +24,7 @@ const SERVICE = 0;
 // A hash of the seed, the sender and the attempt rather than a stream of draws, so a wait does not depend on the order in
 // which the clients ask, and 32-bit integers only, so Java computes the same one (Scenario.Safeguards.spreadMs).
 export function spreadMs(seed, sender, attempt, backoff) {
-  let h = (seed + Math.imul(sender, 0x9e3779b1) + Math.imul(attempt, 0x6c8e9cf5)) | 0;
+  let h = seed + Math.imul(sender, 0x9e3779b1) + Math.imul(attempt, 0x6c8e9cf5); // the next line wraps it to 32 bits
   h = Math.imul(h ^ (h >>> 16), 0x85ebca6b);
   h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
   return Math.floor(((h ^ (h >>> 16)) >>> 0) * backoff / 2 ** 32);
