@@ -1,4 +1,4 @@
-// Assemble dist/ for embedding: engine.js, lab.js, lab.css, and scenarios.js generated from scenarios/*.json.
+// Assemble dist/ for embedding: engine.js, lab.js, detective.js, lab.css, and scenarios.js generated from scenarios/*.json.
 // Every output is minified file by file with esbuild (no bundling, no source maps); engine/ and ui/ stay readable.
 // build.json stamps the output with the commit it was built from (git-ignored in dist/; see scripts/site-freshness.mjs).
 // Usage: node scripts/build.mjs [dist|site|test]   (default: dist)
@@ -72,6 +72,7 @@ export const EXECUTED = ${JSON.stringify(executed)};
 `);
 emit('engine.js', readFileSync(join(root, 'engine', 'engine.js'), 'utf8'));
 emit('lab.js', readFileSync(join(root, 'ui', 'lab.js'), 'utf8'));
+emit('detective.js', readFileSync(join(root, 'ui', 'detective.js'), 'utf8'));
 emit('lab.css', readFileSync(join(root, 'ui', 'lab.css'), 'utf8'));
 writeFileSync(join(out, 'build.json'), `${JSON.stringify({ gitCommit, builtFrom: 'integration-failure-lab' }, null, 2)}\n`);
 console.log(`Built ${shippedScenarios.length} scenarios and ${Object.keys(executed).length} executed traces into ${out} from ${gitCommit}`);
