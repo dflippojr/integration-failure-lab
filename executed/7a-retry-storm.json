@@ -1,8 +1,8 @@
 {
   "scenarioId" : "7a-retry-storm",
   "mode" : "executed",
-  "generatedAt" : "2026-12-24T18:54:55.819192380Z",
-  "warmupMs" : 8,
+  "generatedAt" : "2026-12-24T19:01:31.912797048Z",
+  "warmupMs" : 19,
   "runtime" : {
     "transport" : "HTTP/1.1 on localhost (JDK HttpClient -> embedded Tomcat)",
     "java" : "21.0.13.1+2-1-26.04.1-Ubuntu",
@@ -26,35 +26,35 @@
     "replayAfterFix" : false
   },
   "trace" : [ {
-    "t" : 3,
+    "t" : 1,
     "actor" : "producer",
     "kind" : "emit",
     "eventId" : "E1",
     "eventType" : "ClaimSubmitted",
     "seq" : 1
   }, {
-    "t" : 3,
+    "t" : 1,
     "actor" : "queue",
     "kind" : "send",
     "eventId" : "E1",
     "eventType" : "ClaimSubmitted",
     "attempt" : 1
   }, {
-    "t" : 28,
+    "t" : 26,
     "actor" : "producer",
     "kind" : "emit",
     "eventId" : "E2",
     "eventType" : "ClaimAccepted",
     "seq" : 2
   }, {
-    "t" : 28,
+    "t" : 26,
     "actor" : "queue",
     "kind" : "send",
     "eventId" : "E2",
     "eventType" : "ClaimAccepted",
     "attempt" : 1
   }, {
-    "t" : 47,
+    "t" : 43,
     "actor" : "downstream",
     "kind" : "apply",
     "eventId" : "E1",
@@ -62,28 +62,28 @@
     "status" : "Submitted",
     "paidCents" : 0
   }, {
-    "t" : 47,
+    "t" : 43,
     "actor" : "downstream",
     "kind" : "ack",
     "eventId" : "E1",
     "eventType" : "ClaimSubmitted",
     "attempt" : 1
   }, {
-    "t" : 53,
+    "t" : 59,
     "actor" : "producer",
     "kind" : "emit",
     "eventId" : "E3",
     "eventType" : "ClaimPaid",
     "seq" : 3
   }, {
-    "t" : 67,
+    "t" : 113,
     "actor" : "queue",
     "kind" : "send",
     "eventId" : "E3",
     "eventType" : "ClaimPaid",
     "attempt" : 1
   }, {
-    "t" : 100,
+    "t" : 176,
     "actor" : "downstream",
     "kind" : "apply",
     "eventId" : "E2",
@@ -91,29 +91,29 @@
     "status" : "Accepted",
     "paidCents" : 0
   }, {
-    "t" : 100,
+    "t" : 176,
     "actor" : "downstream",
     "kind" : "ack",
     "eventId" : "E2",
     "eventType" : "ClaimAccepted",
     "attempt" : 1
   }, {
-    "t" : 103,
+    "t" : 179,
     "actor" : "downstream",
     "kind" : "outage",
     "eventId" : null,
     "eventType" : null,
-    "note" : "the service is down"
+    "note" : "The service goes down"
   }, {
-    "t" : 109,
+    "t" : 180,
     "actor" : "downstream",
     "kind" : "refused",
     "eventId" : "E3",
     "eventType" : "ClaimPaid",
     "attempt" : 1,
-    "note" : "503: the service is down"
+    "note" : "ClaimPaid refused with a 503: the service is down"
   }, {
-    "t" : 116,
+    "t" : 184,
     "actor" : "queue",
     "kind" : "retry-scheduled",
     "eventId" : "E3",
@@ -121,36 +121,36 @@
     "attempt" : 1,
     "note" : "retry in 250 ms"
   }, {
-    "t" : 230,
+    "t" : 305,
     "actor" : "downstream",
     "kind" : "recovered",
     "eventId" : null,
     "eventType" : null,
-    "note" : "back up after refusing 12 requests"
+    "note" : "The service is back up, after refusing 12 requests"
   }, {
-    "t" : 367,
+    "t" : 435,
     "actor" : "queue",
     "kind" : "send",
     "eventId" : "E3",
     "eventType" : "ClaimPaid",
     "attempt" : 2
   }, {
-    "t" : 438,
+    "t" : 540,
     "actor" : "downstream",
     "kind" : "overloaded",
     "eventId" : null,
     "eventType" : null,
     "note" : "4 requests at once, room for 3: the service falls over"
   }, {
-    "t" : 443,
+    "t" : 546,
     "actor" : "downstream",
     "kind" : "refused",
     "eventId" : "E3",
     "eventType" : "ClaimPaid",
     "attempt" : 2,
-    "note" : "503: the service is down"
+    "note" : "ClaimPaid refused with a 503: the service is down"
   }, {
-    "t" : 447,
+    "t" : 552,
     "actor" : "queue",
     "kind" : "retry-scheduled",
     "eventId" : "E3",
@@ -158,36 +158,36 @@
     "attempt" : 2,
     "note" : "retry in 500 ms"
   }, {
-    "t" : 563,
+    "t" : 666,
     "actor" : "downstream",
     "kind" : "recovered",
     "eventId" : null,
     "eventType" : null,
-    "note" : "back up after refusing 12 requests"
+    "note" : "The service is back up, after refusing 12 requests"
   }, {
-    "t" : 947,
+    "t" : 1053,
     "actor" : "queue",
     "kind" : "send",
     "eventId" : "E3",
     "eventType" : "ClaimPaid",
     "attempt" : 3
   }, {
-    "t" : 1018,
+    "t" : 1152,
     "actor" : "downstream",
     "kind" : "overloaded",
     "eventId" : null,
     "eventType" : null,
     "note" : "4 requests at once, room for 3: the service falls over"
   }, {
-    "t" : 1019,
+    "t" : 1155,
     "actor" : "downstream",
     "kind" : "refused",
     "eventId" : "E3",
     "eventType" : "ClaimPaid",
     "attempt" : 3,
-    "note" : "503: the service is down"
+    "note" : "ClaimPaid refused with a 503: the service is down"
   }, {
-    "t" : 1021,
+    "t" : 1157,
     "actor" : "queue",
     "kind" : "retry-scheduled",
     "eventId" : "E3",
@@ -195,36 +195,36 @@
     "attempt" : 3,
     "note" : "retry in 1000 ms"
   }, {
-    "t" : 1143,
+    "t" : 1280,
     "actor" : "downstream",
     "kind" : "recovered",
     "eventId" : null,
     "eventType" : null,
-    "note" : "back up after refusing 12 requests"
+    "note" : "The service is back up, after refusing 12 requests"
   }, {
-    "t" : 2022,
+    "t" : 2157,
     "actor" : "queue",
     "kind" : "send",
     "eventId" : "E3",
     "eventType" : "ClaimPaid",
     "attempt" : 4
   }, {
-    "t" : 2105,
+    "t" : 2288,
     "actor" : "downstream",
     "kind" : "overloaded",
     "eventId" : null,
     "eventType" : null,
     "note" : "4 requests at once, room for 3: the service falls over"
   }, {
-    "t" : 2107,
+    "t" : 2297,
     "actor" : "downstream",
     "kind" : "refused",
     "eventId" : "E3",
     "eventType" : "ClaimPaid",
     "attempt" : 4,
-    "note" : "503: the service is down"
+    "note" : "ClaimPaid refused with a 503: the service is down"
   }, {
-    "t" : 2109,
+    "t" : 2304,
     "actor" : "queue",
     "kind" : "dead-letter",
     "eventId" : "E3",
@@ -232,12 +232,12 @@
     "attempt" : 4,
     "note" : "retry limit (3) reached"
   }, {
-    "t" : 2230,
+    "t" : 2414,
     "actor" : "downstream",
     "kind" : "recovered",
     "eventId" : null,
     "eventType" : null,
-    "note" : "back up after refusing 12 requests"
+    "note" : "The service is back up, after refusing 12 requests"
   } ],
   "record" : {
     "status" : "Accepted",

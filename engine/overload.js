@@ -52,14 +52,14 @@ function overloaded({ event, clients, capacity }, { guards, at, log, receive, gi
     log(t, 'downstream', kind, null, { note });
     at(t + RESTART_MS, now => {
       down = false;
-      log(now, 'downstream', 'recovered', null, { note: `back up after refusing ${refused} request${refused === 1 ? '' : 's'}` });
+      log(now, 'downstream', 'recovered', null, { note: `The service is back up, after refusing ${refused} request${refused === 1 ? '' : 's'}` });
     }, SERVICE);
   }
 
   function depart(t, request) {
     if (request.e?.type === event && !started) {
       started = true;
-      at(t + TIMING.latencyMs, now => goDown(now, 'outage', 'the service is down'), SERVICE);
+      at(t + TIMING.latencyMs, now => goDown(now, 'outage', 'The service goes down'), SERVICE);
       for (let i = 1; i <= others; i++) depart(t, { sender: EVENT_TYPES.length + i, attempt: 1 });
     }
     at(t + TIMING.latencyMs, now => arrive(now, request), request.sender);
@@ -91,13 +91,13 @@ function overloaded({ event, clients, capacity }, { guards, at, log, receive, gi
       log(t, 'downstream', 'ack', e, { attempt });
     } else {
       served++;
-      log(t, 'downstream', 'served', null, { note: `another client got through, ${served} of ${others}` });
+      log(t, 'downstream', 'served', null, { note: `Another client got through, ${served} of ${others}` });
     }
   }
 
   function refuse(t, request) {
     refused++;
-    if (request.e) log(t, 'downstream', 'refused', request.e, { attempt: request.attempt, note: '503: the service is down' });
+    if (request.e) log(t, 'downstream', 'refused', request.e, { attempt: request.attempt, note: `${request.e.type} refused with a 503: the service is down` });
     at(t, now => retry(now, request), request.sender);
   }
 

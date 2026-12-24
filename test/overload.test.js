@@ -25,7 +25,7 @@ test('7a: every return of the crowd knocks the recovered service over, and nobod
   assert.equal(rows(r, 'outage').length, 1);
   assert.equal(rows(r, 'overloaded').length, inStep.safeguards.retryLimit, 'once per retry');
   assert.equal(rows(r, 'recovered').length, 1 + inStep.safeguards.retryLimit);
-  assert.ok(rows(r, 'recovered').every(row => row.note === 'back up after refusing 12 requests'));
+  assert.ok(rows(r, 'recovered').every(row => row.note === 'The service is back up, after refusing 12 requests'));
   assert.deepEqual(rows(r, 'served'), []);
   assert.deepEqual(rows(r, 'refused').map(row => row.attempt), [1, 2, 3, 4]);
   // It had recovered before each retry: the service is only down because the crowd came back.
