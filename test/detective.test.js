@@ -42,7 +42,11 @@ before(async () => {
 });
 beforeEach(() => { stored = {}; focused = null; });
 
-const loaded = () => new Promise(resolve => setImmediate(() => setImmediate(resolve)));
+// The page's import of the cases has been answered: this one, asked for later, is answered after it.
+async function loaded() {
+  await import('../ui/detective.js');
+  await new Promise(resolve => setImmediate(() => setImmediate(resolve)));
+}
 async function open(index = 0) {
   const root = new El('div');
   const lab = mountLab(root);
