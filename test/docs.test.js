@@ -1,7 +1,8 @@
 // Issue #199: the README repeats numbers that the code owns. These tests keep the README's copies equal to the source.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
+import { run } from '../engine/engine.js';
 import { combinations } from './differential/combos.mjs';
 
 const root = new URL('../', import.meta.url);
@@ -42,4 +43,16 @@ test('SCENARIOS.md names where a scenario with both payload faults on one event 
   assert.match(sentences[at], /`Scenario\.fromMap` in Java/);
   assert.doesNotMatch(sentences[at], /`run` in the engine/);
   assert.match(sentences[at + 1], /^`run\(\)` itself does not check/);
+});
+
+// The same slip anywhere else: only refusal(), checkedRun() and Scenario.fromMap refuse a scenario, so a sentence that
+// names the engine's run next to a refusal must deny it. The first assertion ties the words to what run() does.
+test('no page says that run() refuses a scenario, and it does not', () => {
+  const both = { id: 'x', failures: { poison: { event: 'ClaimPaid' }, schemaChange: { event: 'ClaimPaid' } } };
+  assert.doesNotThrow(() => run(both));
+  const pages = ['README.md', 'AGENTS.md', ...readdirSync(new URL('docs/', root)).filter(f => f.endsWith('.md')).map(f => `docs/${f}`)];
+  const claims = pages.flatMap(page => read(page).split(/(?<=\.)\s+|\n{2,}/).map(sentence => ({ page, sentence })))
+    .filter(({ sentence }) => /`(?:engine\.)?run(?:\([^`]*\))?`/.test(sentence)
+      && /\b(?:refuse|reject|validate|throw|check)(?:s|es|ed)?\b/.test(sentence) && !/\b(?:not|no|never)\b|`checkedRun\(/.test(sentence));
+  assert.deepEqual(claims, []);
 });
