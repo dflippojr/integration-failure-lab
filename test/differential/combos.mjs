@@ -166,7 +166,7 @@ export function combinations({ seed = SEED, sample = RANDOM_SAMPLE } = {}) {
     const crowd = storm(from(EVENT_TYPES), 2 + Math.floor(drawn() * 19), 1 + Math.floor(drawn() * 6));
     const safeguards = { retryLimit: from(RETRY_LIMITS), backoff: from(FORM_BACKOFFS) };
     for (const t of TOGGLES) safeguards[t] = drawn() < 0.5;
-    add(combo([crowd], { ...safeguards, jitterSeed: 1 + Math.floor(drawn() * 2 ** 31) % (2 ** 31 - 1) }));
+    add(combo([crowd], { ...safeguards, jitterSeed: 1 + (Math.floor(drawn() * 2 ** 31) % (2 ** 31 - 1)) }));
   }
   return [...out.values()];
 }
