@@ -1,0 +1,14 @@
+[
+  {"name":"id-uppercase-and-underscore","file":{"id":"7a_Retry"},"refused":"id"},
+  {"name":"id-missing","file":{"title":"T"},"refused":"id"},
+  {"name":"title-number","file":{"id":"title-number","title":5},"refused":"title"},
+  {"name":"title-null","file":{"id":"title-null","title":null},"refused":"title"},
+  {"name":"order-string","file":{"id":"order-string","order":"1"},"refused":"order"},
+  {"name":"order-null","file":{"id":"order-null","order":null},"refused":"order"},
+  {"name":"expect-list","file":{"id":"expect-list","expect":[]},"refused":"expect"},
+  {"name":"expect-null","file":{"id":"expect-null","expect":null},"refused":"expect"},
+  {"name":"id-before-title","file":{"title":5,"id":"id--before-title"},"refused":"id"},
+  {"name":"title-before-order","file":{"id":"title-before-order","order":"1","title":5},"refused":"title"},
+  {"name":"order-before-expect","file":{"id":"order-before-expect","expect":[],"order":"1"},"refused":"order"},
+  {"name":"expect-before-failures","file":{"id":"expect-before-failures","failures":[],"expect":[]},"refused":"expect"}
+]

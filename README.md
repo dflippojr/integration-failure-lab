@@ -13,7 +13,7 @@ Try it on [dflippojr.dev](https://dflippojr.dev/#lab), where it's the site's pla
 - [Architecture](docs/ARCHITECTURE.md): components, event model, what's simulated vs. executed
 - [Scenarios](docs/SCENARIOS.md): the v1 scenario matrix with expected outcomes
 - `engine/engine.js`: pure, deterministic simulator: `run(scenario, overrides) -> { trace, record, dlq, dropped, buffered, stats, verdict }`
-- `engine/rules.js` (Node-only, not shipped): the scenario rules the Java runner enforces. `refusal(scenario, overrides)` gives the reason a scenario would be refused, and `checkedRun()` refuses before running. The tests, the differential and the build use it, so a scenario file that breaks a rule fails `npm run build`.
+- `engine/rules.js` (Node-only, not shipped): the scenario rules the Java runner enforces. `refusal(scenario, overrides)` gives the reason a scenario would be refused, and `checkedRun()` refuses before running. `fileRefusal(file)` does the same for the fields only a scenario file carries: `id` (lowercase letters, digits and single hyphens), `title` (a string), `order` (a number) and `expect` (an object). The tests, the differential and the build use it, so a scenario file that breaks a rule fails `npm run build`.
 - `scenarios/*.json`: the scenarios, shared by the engine and the Java/Spring runner in `java/`
 
 ## Develop
