@@ -9,10 +9,14 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.annotation.DirtiesContext;
 
@@ -64,6 +68,20 @@ class DifferentialRunnerTest {
                 "record", Map.of("status", "Accepted", "paidCents", 0, "applied", List.of("E1", "E2")),
                 "dlq", List.of(), "dropped", List.of("E3"), "buffered", List.of()));
         assertThat(outcomes.get(2).get("outcome")).isEqualTo(Map.of("refused", "failures.poison+schemaChange"));
+    }
+
+    /**
+     * #218: an extra worker is its own context, so a setting it is not given falls back to its default. Without the scale
+     * its run limit stayed at 30 s. Binding its arguments must give back every setting of this context.
+     */
+    @Test
+    void extraWorkersGetEverySetting() {
+        LabProperties ours = new LabProperties("elsewhere", null, 0.5, 300, 0, null, 0, 0, null, null, 0);
+        Map<String, String> args = Stream.of(new DifferentialRunner(runner, null, json, ours, null).timingArgs())
+                .map(arg -> arg.substring("--".length()).split("=", 2))
+                .collect(Collectors.toMap(arg -> arg[0], arg -> arg[1]));
+        LabProperties theirs = new Binder(new MapConfigurationPropertySource(args)).bind("lab", LabProperties.class).get();
+        assertThat(theirs).isEqualTo(ours);
     }
 
     /** A shared table: test/differential.test.js checks the engine against the same file. */

@@ -111,7 +111,7 @@ public class DifferentialRunner implements CommandLineRunner {
     }
 
     /** The extra workers run with this context's timings, and without a batch of their own. */
-    private String[] timingArgs() {
+    String[] timingArgs() {
         return new String[] {
             "--lab.scenarios-dir=" + props.scenariosDir(),
             "--lab.timeout-ms=" + props.timeoutMs(),
