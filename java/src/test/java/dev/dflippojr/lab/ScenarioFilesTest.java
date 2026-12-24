@@ -74,7 +74,7 @@ class ScenarioFilesTest {
     private static final Path TABLES = Path.of("..", "test", "differential");
 
     @TestFactory
-    Stream<DynamicTest> everyFileOfTheSharedTableIsRefusedByItsRule() {
+    Stream<DynamicTest> everySharedRowIsRefused() {
         List<Map<String, Object>> rows = JsonMapper.shared().readValue(TABLES.resolve("file-refusals.json").toFile(), new TypeReference<>() {
         });
         return rows.stream().map(row -> DynamicTest.dynamicTest((String) row.get("name"), () -> {
@@ -85,7 +85,7 @@ class ScenarioFilesTest {
     }
 
     @Test
-    void eachFieldAcceptsExactlyTheJsonTypesTheSharedTableLists() {
+    void eachFieldTakesTheListedTypes() {
         FieldTypes table = JsonMapper.shared().readValue(TABLES.resolve("file-field-types.json").toFile(), FieldTypes.class);
         assertThat(table.accepts().keySet()).as("every field this runner reads has a row")
                 .containsExactlyInAnyOrderElementsOf(Stream.of(Scenario.class.getRecordComponents()).map(RecordComponent::getName).toList());
