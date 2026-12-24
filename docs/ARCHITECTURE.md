@@ -55,7 +55,7 @@ Let a visitor see why integration reliability is hard and what the standard fixe
 
 ## Visitor modes
 
-A picker on first visit offers **Guided** (one scenario at a time, with expected vs. observed and a verdict) or **Free-form** (the full control panel). The choice is remembered per browser in `localStorage` (key `ifl-mode`) and can be switched at any time. A separate toggle replays either the simulated run or the recorded Java run (`ifl-source`). Both are in `ui/lab.js`.
+A picker on first visit offers **Guided** (one scenario at a time, with expected vs. observed and a verdict), **Free-form** (the full control panel) or **Detective** (a wrong record and its trace with the cause hidden; `ui/detective.js` builds the cases from the scenarios and runs `engine.run()` with each safeguard to decide which choice works). The choice is remembered per browser in `localStorage` (key `ifl-mode`) and can be switched at any time. A separate toggle replays either the simulated run or the recorded Java run (`ifl-source`). Guided, Free-form and the toggle are in `ui/lab.js`.
 
 From Guided, **Try this in Free-form** opens the current scenario in Free-form with its failures and effective safeguards (`{ ...DEFAULT_SAFEGUARDS, ...scenario.safeguards }`) filled in, so a visitor can change one thing and run it again. It saves `ifl-mode=free` like the mode switch, does not run, and focuses the first control. `toFormValues(scenario)` decides from the scenario data whether the form can express it: poison messages, replay after fix and delays other than 500 ms have no Free-form control, so 6a and 6b do not offer it. Reaching Free-form any other way shows the defaults.
 

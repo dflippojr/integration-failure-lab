@@ -11,7 +11,7 @@ import { gzipSync } from 'node:zlib';
 import { judge } from '../engine/engine.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const GENERATED = ['engine.js', 'lab.js', 'lab.css', 'scenarios.js', 'executed.js'];
+const GENERATED = ['engine.js', 'lab.js', 'lab.css', 'scenarios.js', 'executed.js', 'detective.js'];
 const norm = s => s.replace(/\r\n/g, '\n');
 const readJson = (...p) => JSON.parse(readFileSync(join(root, ...p), 'utf8'));
 const scenarios = readdirSync(join(root, 'scenarios')).filter(f => f.endsWith('.json'))
@@ -203,4 +203,13 @@ test('initial static UI graph excludes recordings and stays within the minified 
   // Issue #182 pinned that version in .nvmrc, which every setup-node step reads, so a Node release can't move it.
   assert.ok(bytes.reduce((sum, b) => sum + b.length, 0) < 28600);
   assert.ok(bytes.reduce((sum, b) => sum + gzipSync(b, { level: 9 }).length, 0) < 11100);
+});
+
+// #231: Detective loads only when it is opened (the static graph above excludes it) and may add 12 kB to the page.
+test('Detective mode stays outside the initial graph and within 12 kB gzip of the page before it', () => {
+  assert.match(readFileSync(join(root, 'dist', 'lab.js'), 'utf8'), /import\("\.\/detective\.js"\)/);
+  const BEFORE = 14462; // the five generated files at 4569ba0, each gzip -9 with CRLF, as in the budget above
+  const size = GENERATED.map(file => readFileSync(join(root, 'dist', file), 'utf8').replace(/\r?\n/g, '\r\n'))
+    .reduce((sum, source) => sum + gzipSync(source, { level: 9 }).length, 0);
+  assert.ok(size <= BEFORE + 12000, `${size} bytes, ${size - BEFORE} more than before`);
 });
