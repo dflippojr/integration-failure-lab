@@ -74,7 +74,7 @@ test('the same seed gives the same trace, and another seed another one', () => {
   assert.notDeepEqual(run(spreadOut, { jitterSeed: 233 }).trace, run(spreadOut).trace);
 });
 
-// ScenarioTest.spreadIsTheEngines reads the same table.
+// OverloadTest.spreadIsTheEngines (Java) reads the same table.
 test('the spread of a retry is the one recorded for both runtimes, below its backoff, and even', () => {
   for (const { seed, sender, attempt, backoff, wait } of read('./differential/spread.json')) {
     assert.equal(spreadMs(seed, sender, attempt, backoff), wait, JSON.stringify({ seed, sender, attempt, backoff }));
