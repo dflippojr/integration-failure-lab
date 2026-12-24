@@ -1,5 +1,5 @@
 // failures.overload: a downstream that takes only so many requests at a time, and many clients that call it (#232).
-// Not shipped to the page yet: the page part of #232 adds it (scripts/scenarios.mjs leaves these scenarios out until then).
+// Ships as storm.js, with the scenarios that need it; the page loads that when a visitor opens one of them.
 // run(scenario, overrides?) -> engine.js run(), with this network when the scenario has failures.overload.
 //
 // The rules, which the Java runner's downstream follows too (ServiceLoad.java):

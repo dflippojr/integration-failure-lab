@@ -10,9 +10,13 @@ const check = (scenario, rules) => {
   if (refused) throw new Error(`Scenario ${shown(scenario.id)}: ${refused.reason}`);
 };
 
-// The page does not play an overloaded service yet: neither the shipped engine nor ui/lab.js knows failures.overload.
-// Until the page part of #232 adds both, these scenarios and their recordings stay out of the bundle.
-export const onPage = scenario => scenario.failures?.overload == null;
+// The scenarios with an overloaded service (#232) ship in storm.js, with the network that plays them, and load when a
+// visitor opens one: the page's first load has a byte budget (test/dist.test.js). scenarios.js lists their id and title.
+const isStorm = scenario => scenario.failures?.overload != null;
+// The browser reads only these fields: expect is the test oracle and order is only the sort key.
+const shipped = ({ id, title, summary, failures, safeguards, lesson }) => ({ id, title, summary, failures, safeguards, lesson });
+
+export const stormScenarios = scenarios => Object.fromEntries(scenarios.filter(isStorm).map(s => [s.id, shipped(s)]));
 
 export function browserScenarios(scenarios) {
   scenarios.forEach(scenario => check(scenario, fileRefusal));
@@ -21,6 +25,5 @@ export function browserScenarios(scenarios) {
     throw new Error(`Scenarios without a non-empty lesson: ${withoutLesson.join(', ')}. Guided mode needs one for every scenario.`);
   }
   scenarios.forEach(scenario => check(scenario, refusal));
-  // The browser reads only these fields: expect is the test oracle and order is only the sort key.
-  return scenarios.filter(onPage).map(({ id, title, summary, failures, safeguards, lesson }) => ({ id, title, summary, failures, safeguards, lesson }));
+  return scenarios.map(s => (isStorm(s) ? { id: s.id, title: s.title } : shipped(s)));
 }
