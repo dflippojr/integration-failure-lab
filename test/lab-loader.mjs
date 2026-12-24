@@ -11,6 +11,12 @@ const SIBLINGS = {
   './executed.js': new URL('../dist-test/executed.js', import.meta.url).href,
 };
 
+// built: another folder to take the generated modules from. test/detective.test.js reads dist/, because test/ui.test.js
+// rewrites dist-test/ and test files run side by side.
+export function initialize({ built } = {}) {
+  if (built) for (const name of ['./scenarios.js', './executed.js']) SIBLINGS[name] = new URL(name, new URL(built, import.meta.url)).href;
+}
+
 let request = 0;
 
 export async function resolve(specifier, context, nextResolve) {

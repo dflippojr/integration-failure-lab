@@ -40,14 +40,22 @@ const CAUSES = {
   poison: ({ event }) => `The producer sent the amount on ${event} as text, which the claim system can never read, however often it is sent.`,
 };
 
-// Entries a visitor may read before the case is over. Everything else, including a kind added later, is hidden.
-const SHOWN = new Set(['emit', 'send', 'timeout', 'retry-scheduled', 'dead-letter', 'drop', 'apply', 'ack', 'dedupe', 'stale', 'buffer', 'release', 'replay']);
-const HIDDEN = 'Entry hidden until you solve the case';
+// Entries a visitor may read before the case is over, and those told without the simulator's note, which names a cause or
+// a setting. Everything else, including a kind added later, is hidden.
+const SHOWN = new Set(['emit', 'send', 'timeout', 'retry-scheduled', 'apply', 'ack', 'dedupe', 'stale', 'buffer', 'release', 'replay']);
+const deliveries = n => (n === 1 ? '1 delivery' : `${n} deliveries`);
+const WITHOUT_NOTE = {
+  reject: ({ eventType }) => `${eventType} rejected (reason hidden)`,
+  'dead-letter': ({ eventType, attempt }) => `${eventType} parked in the dead-letter queue after ${deliveries(attempt)}`,
+  drop: ({ eventType, attempt }) => `${eventType} dropped after ${deliveries(attempt)}`,
+};
+const HIDDEN = '[hidden entry]';
 
 const rank = ({ verdict }) => (verdict.ok ? 2 : verdict.visible ? 1 : 0);
 
-// The case a scenario makes, or null. Its own safeguards come first, then the defaults, then no retries: the first setup
-// that goes wrong and that a single further safeguard improves.
+// The setups to try for a scenario, in order: its own safeguards, the defaults, then the defaults without one of the two
+// that are on. The first that goes wrong, and that a single further safeguard improves, makes the case.
+const setups = ({ safeguards }) => [safeguards, {}, { retryLimit: 0 }, { deadLetter: false }];
 function caseFrom({ failures }, safeguards) {
   const setup = { failures, safeguards };
   const before = run(setup);
@@ -55,32 +63,35 @@ function caseFrom({ failures }, safeguards) {
   const options = SAFEGUARDS.filter(({ key }) => !before.guards[key]).map(guard => ({ ...guard, result: run(setup, override(guard)) }));
   const best = Math.max(...options.map(o => rank(o.result)));
   if (best <= rank(before)) return null;
-  return { failures, before, options: options.map(o => ({ ...o, works: rank(o.result) === best })) };
+  const rated = options.map(o => ({ ...o, works: rank(o.result) === best }));
+  // Without retries the trace cannot show that an outage would outlast them, so nobody could rule them out.
+  if (rated.some(o => o.key === 'retryLimit' && !o.works)) return null;
+  return { failures, before, options: rated };
 }
 export function detectiveCases(scenarios = SCENARIOS) {
   const cases = new Map(); // two scenarios that come down to the same setup make one case
   for (const scenario of scenarios) {
     if (!Object.keys(scenario.failures ?? {}).every(kind => CAUSES[kind])) continue;
-    const found = [scenario.safeguards, {}, { retryLimit: 0 }].map(guards => caseFrom(scenario, guards)).find(Boolean);
+    const found = setups(scenario).map(guards => caseFrom(scenario, guards)).find(Boolean);
     const key = found && JSON.stringify([found.failures, found.before.guards]);
     if (found && !cases.has(key)) cases.set(key, found);
   }
   return [...cases.values()];
 }
 
-// kit: lab.js's own h, describe, traceRow, traceBox, recordTable, recordRows and subHeading, the title's heading level,
+// kit: lab.js's own h, traceRow, traceBox, recordTable, recordRows and subHeading, the title's heading level,
 // and the body and output elements of this mount. Returns show(index), which draws a case and puts the focus on it.
-export function detective({ h, describe, traceRow, traceBox, recordTable, recordRows, subHeading, level, body, output }) {
+export function detective({ h, traceRow, traceBox, recordTable, recordRows, subHeading, level, body, output }) {
   const cases = detectiveCases();
 
-  const rowText = row => (SHOWN.has(row.kind) ? describe(row) : row.kind === 'reject' ? `${row.eventType} rejected (reason hidden)` : HIDDEN);
-  const traceRows = (result, open) => result.trace.map(row => (open ? traceRow(row) : traceRow(row, rowText(row), SHOWN.has(row.kind) ? undefined : 'plain')));
+  const traceRows = (result, open) => result.trace.map(row => (open || SHOWN.has(row.kind) ? traceRow(row)
+    : traceRow(row, WITHOUT_NOTE[row.kind]?.(row) ?? HIDDEN, 'plain')));
   // Events by name, as the trace has them, instead of E1 to E3.
   const named = record => ({ ...record, applied: record.applied.map(id => typeOf[id].replace('Claim', '')) });
   const table = (title, result) => recordTable(['Expected', title], recordRows(named(result.expected), named(result.record)));
 
   function choices(name, legend, note, items) {
-    return h('fieldset', {}, h('legend', {}, legend), note && h('p', { class: 'ifl-note' }, note),
+    return h('fieldset', {}, h('legend', {}, legend), h('p', { class: 'ifl-note' }, note),
       items.map(({ key, name: title, text }) => h('label', { class: 'ifl-check' },
         h('input', { type: 'radio', name, value: key, required: true }),
         h('span', {}, title && h('strong', {}, title, ': '), text))));
@@ -97,18 +108,20 @@ export function detective({ h, describe, traceRow, traceBox, recordTable, record
       const { name, how, works, result } = option;
       const same = JSON.stringify(result.trace) === JSON.stringify(before.trace);
       const right = said && said.holds(failures, before);
+      const several = DIAGNOSES.filter(d => d.holds(failures, before)).length > 1;
       open ||= works;
       if (works) evidence.replaceChildren(...traceRows(before, true));
       const others = options.filter(o => o.works && o !== option).map(o => o.name.toLowerCase());
       const why = works
         ? [...Object.entries(failures).map(([kind, failure]) => CAUSES[kind](failure)), how,
-          result.verdict.ok ? 'With it, the record comes out right.' : 'No single safeguard could save this record, but now the failure is in plain sight and can be repaired.',
+          result.verdict.ok ? 'This time the record comes out right.' : 'Nothing on the list could get this record right, but now the failure is in plain sight and can be repaired.',
           others.length && `Also works here: ${others.join(', ')}.`]
-        : [how, same ? 'That never came up here, so nothing changed.' : 'It changed the run, but another safeguard does more.'];
+        : [how, same ? 'Here it makes no difference: the run went exactly as before.' : 'It changed the run, but another safeguard does more.'];
       const heading = subHeading(said ? (works ? 'Case solved: ' : 'Not this one: ') : 'The answer: ', name.toLowerCase());
       heading.setAttribute('tabindex', '-1');
       output.replaceChildren(heading,
-        said && h('p', { class: 'ifl-summary' }, right ? 'You read the trace right: ' : 'You misread the trace: ', right ? said.text : works ? 'the reason is below.' : 'look at it again.'),
+        said && h('p', { class: 'ifl-summary' }, right ? 'You read the trace right: ' : 'You misread the trace: ', right ? said.text : works ? 'the reason is below.' : 'look at it again.',
+          right && works && several && ' More than one thing went wrong here.'),
         h('div', { class: `ifl-verdict ${result.verdict.ok ? 'ifl-ok' : result.verdict.visible ? 'ifl-visible' : 'ifl-silent'}` },
           h('p', { class: 'ifl-verdict-head' }, result.verdict.summary),
           table('With your pick', result),
@@ -132,8 +145,8 @@ export function detective({ h, describe, traceRow, traceBox, recordTable, record
         answer(options.find(o => o.key === picked.get('safeguard')), DIAGNOSES.find(d => d.key === picked.get('diagnosis')));
       },
     },
-    choices('diagnosis', '1. What happened?', null, DIAGNOSES),
-    choices('safeguard', '2. Which one safeguard would have helped most?', 'If none can save the record, pick the one that makes the failure visible.',
+    choices('diagnosis', '1. What happened?', 'If several things went wrong, pick any one of them.', DIAGNOSES),
+    choices('safeguard', '2. Which one safeguard would have helped most?', 'Look for one that gets the record right. If none can, pick the one that at least makes the failure visible. Sometimes two work equally well.',
       options.map(({ key, name, what }) => ({ key, name, text: what }))),
     h('div', { class: 'ifl-actions' }, h('button', { type: 'submit', class: 'button ifl-run' }, 'Test my answer ', h('span', { 'aria-hidden': 'true' }, '→'))));
 
@@ -148,6 +161,7 @@ export function detective({ h, describe, traceRow, traceBox, recordTable, record
         h('div', {},
           h('p', { class: 'ifl-kicker' }, 'The final record'), table('Observed', before),
           h('p', { class: 'ifl-kicker' }, 'The trace'), traceBox(evidence),
+          h('p', { class: 'ifl-note' }, 'Entries that would name the cause are hidden until the case is over. “seq” is a message’s number in line.'),
           h('p', { class: 'ifl-note' }, 'Safeguards already on: ', on.join(', ') || 'none', '.')),
         form));
     output.replaceChildren();
