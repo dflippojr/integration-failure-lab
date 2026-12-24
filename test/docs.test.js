@@ -32,3 +32,14 @@ test('.nvmrc satisfies the engines.node floor', () => {
   const cmp = [0, 1, 2].map(i => pinned[i] - minimum[i]).find(d => d !== 0) ?? 0;
   assert.ok(cmp >= 0, `.nvmrc pins ${pinned.join('.')}, below the floor ${minimum.join('.')}`);
 });
+
+// #219: run() stopped validating with #196, but this sentence still said it refuses the scenario.
+test('SCENARIOS.md names where a scenario with both payload faults on one event is refused, and not run()', () => {
+  const sentences = read('docs/SCENARIOS.md').split(/(?<=\.)\s+/);
+  const at = sentences.findIndex(s => s.startsWith('A scenario that sets both on the same event'));
+  assert.notEqual(at, -1, 'docs/SCENARIOS.md has the sentence about both faults on the same event');
+  assert.match(sentences[at], /`refusal\(\)` in `engine\/rules\.js`/);
+  assert.match(sentences[at], /`Scenario\.fromMap` in Java/);
+  assert.doesNotMatch(sentences[at], /`run` in the engine/);
+  assert.match(sentences[at + 1], /^`run\(\)` itself does not check/);
+});
