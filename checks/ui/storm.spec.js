@@ -56,3 +56,15 @@ test('when the scenario cannot load, the page says so and the others still work'
   await page.getByRole('button', { name: 'Run scenario', exact: true }).click();
   await expect(page.locator('.ifl-final-state')).toBeVisible();
 });
+
+test('once the file is there again, Try again brings the scenario', async ({ page }) => {
+  await page.route('**/storm.js', route => route.fulfill({ status: 503, body: 'Synthetic unavailable module' }));
+  await chip(page, '7a').click();
+  await expect(status(page)).toContainText('The scenario could not be loaded.');
+  await page.unroute('**/storm.js');
+  await page.getByRole('button', { name: 'Try again', exact: true }).click();
+  await expect(page.locator('.ifl-summary')).toHaveText(storm.summary);
+  await expect(status(page)).toBeHidden();
+  await expect(chip(page, '7a')).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Run scenario', exact: true })).toBeEnabled();
+});
