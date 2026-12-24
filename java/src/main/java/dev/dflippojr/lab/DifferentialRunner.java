@@ -110,10 +110,11 @@ public class DifferentialRunner implements CommandLineRunner {
         }
     }
 
-    /** The extra workers run with this context's timings, and without a batch of their own. */
+    /** The extra workers run with this context's timings and scale, which sets their run limit, and without a batch of their own. */
     String[] timingArgs() {
         return new String[] {
             "--lab.scenarios-dir=" + props.scenariosDir(),
+            "--lab.time-scale=" + props.timeScale(),
             "--lab.timeout-ms=" + props.timeoutMs(),
             "--lab.backoff-base-ms=" + props.backoffBaseMs(),
             "--lab.send-at-ms=" + props.sendAtMs().stream().map(String::valueOf).collect(Collectors.joining(",")),
