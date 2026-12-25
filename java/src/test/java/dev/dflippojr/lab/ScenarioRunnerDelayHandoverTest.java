@@ -67,8 +67,8 @@ class ScenarioRunnerDelayHandoverTest {
         private final Trace trace;
         private final Object lock = new Object();
 
-        StallingScheduler(Trace trace) {
-            super(4);
+        StallingScheduler(int threads, Trace trace) {
+            super(threads);
             this.trace = trace;
         }
 
@@ -124,8 +124,8 @@ class ScenarioRunnerDelayHandoverTest {
                 private volatile StallingScheduler scheduler;
 
                 @Override
-                ScheduledExecutorService newDeliveryScheduler() {
-                    scheduler = new StallingScheduler(context.current().trace());
+                ScheduledExecutorService newDeliveryScheduler(int threads) {
+                    scheduler = new StallingScheduler(threads, context.current().trace());
                     return scheduler;
                 }
 

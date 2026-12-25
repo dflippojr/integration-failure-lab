@@ -8,6 +8,7 @@ import { combinations } from './differential/combos.mjs';
 const root = new URL('../', import.meta.url);
 const read = f => readFileSync(new URL(f, root), 'utf8');
 const readme = read('README.md');
+const pages = ['README.md', 'AGENTS.md', ...readdirSync(new URL('docs/', root)).filter(f => f.endsWith('.md')).map(f => `docs/${f}`)];
 const pkg = JSON.parse(read('package.json'));
 // The engines floor is a bare ">=major.minor" or ">=major.minor.patch".
 const floor = pkg.engines.node.match(/^>=(\d+)\.(\d+)(?:\.(\d+))?$/);
@@ -50,7 +51,6 @@ test('SCENARIOS.md names where a scenario with both payload faults on one event 
 test('no page says that run() refuses a scenario, and it does not', () => {
   const both = { id: 'x', failures: { poison: { event: 'ClaimPaid' }, schemaChange: { event: 'ClaimPaid' } } };
   assert.doesNotThrow(() => run(both));
-  const pages = ['README.md', 'AGENTS.md', ...readdirSync(new URL('docs/', root)).filter(f => f.endsWith('.md')).map(f => `docs/${f}`)];
   const claims = pages.flatMap(page => read(page).split(/(?<=\.)\s+|\n{2,}/).map(sentence => ({ page, sentence })))
     .filter(({ sentence }) => /`(?:engine\.)?run(?:\([^`]*\))?`/.test(sentence)
       && /\b(?:refuse|reject|validate|throw|check)(?:s|es|ed)?\b/.test(sentence) && !/\b(?:not|no|never)\b|`checkedRun\(/.test(sentence));
@@ -61,4 +61,18 @@ test('no page says that run() refuses a scenario, and it does not', () => {
 test('SCENARIOS.md says payload faults only matter on ClaimPaid, and the README says very small scales are a smoke test', () => {
   assert.match(read('docs/SCENARIOS.md'), /only have an effect on `ClaimPaid`, the one event with an amount\. On `ClaimSubmitted` and `ClaimAccepted` they are accepted and change nothing\./);
   assert.match(readme, /0\.25 is the scale the checks use\. Very small scales are a smoke test only/);
+});
+
+// #238: both numbers had gone stale. The version is java/pom.xml's to state, and "earlier scenarios" is history, not a count.
+test('no page names a Spring Boot version', () => {
+  assert.deepEqual(pages.filter(page => /Spring Boot v?\d/.test(read(page))), []);
+});
+
+test('every page that counts the scenarios counts the files in scenarios/', () => {
+  const words = ['ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty'];
+  const total = readdirSync(new URL('scenarios/', root)).filter(f => f.endsWith('.json')).length;
+  const counts = pages.flatMap(page => [...read(page).matchAll(new RegExp(`\\b(${words.join('|')}|\\d+) (?:shipped )?(?:scenarios?|chips)\\b`, 'gi'))]
+    .map(([text, n]) => ({ page, text, count: words.includes(n.toLowerCase()) ? words.indexOf(n.toLowerCase()) + 10 : Number(n) })));
+  assert.ok(counts.length > 0, 'the pages count the scenarios');
+  assert.deepEqual(counts.filter(({ count }) => count !== total), []);
 });

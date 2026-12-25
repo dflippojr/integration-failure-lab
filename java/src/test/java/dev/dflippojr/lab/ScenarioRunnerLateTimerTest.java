@@ -54,9 +54,9 @@ class ScenarioRunnerLateTimerTest {
         ScenarioRunner lateFirstTimerRunner(ClaimStore store, RunContext context, LabProperties props, Environment env) {
             return new ScenarioRunner(store, context, props, env) {
                 @Override
-                ScheduledExecutorService newDeliveryScheduler() {
+                ScheduledExecutorService newDeliveryScheduler(int threads) {
                     AtomicInteger schedules = new AtomicInteger();
-                    return new ScheduledThreadPoolExecutor(4) {
+                    return new ScheduledThreadPoolExecutor(threads) {
                         @Override
                         public ScheduledFuture<?> schedule(Runnable task, long delay, TimeUnit unit) {
                             // The first timer a run schedules is E1's emission.
