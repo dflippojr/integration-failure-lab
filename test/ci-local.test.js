@@ -5,7 +5,11 @@ import { execFile } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, posix, win32 } from 'node:path';
+import { promisify } from 'node:util';
 import { STEPS, STOP, runGate } from '../scripts/ci-local.mjs';
+
+// The test:coverage script.
+const { 'test:coverage': script } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).scripts;
 
 const pass = name => ({ name, command: 'node -e "process.exit(0)"' });
 const fail = name => ({ name, command: 'node -e "process.exit(3)"' });
@@ -70,17 +74,14 @@ test('test:coverage counts the same project files as Node does by default, and n
     writeFileSync(join(project, file), content);
   }
 
-  // The script from package.json, run by this Node, not as a part of this test run.
-  const { 'test:coverage': script } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).scripts;
+  // Run by this Node, but not as a part of this test run.
   const env = { ...process.env };
   delete env.NODE_TEST_CONTEXT;
   delete env.NODE_V8_COVERAGE;
   const counted = async command => {
     const line = `${command.replace(/^node /, `"${process.execPath}" `)} --test-reporter=lcov`;
-    const lcov = await new Promise((resolve, reject) => {
-      execFile(line, { cwd: project, env, shell: true }, (error, stdout) => (error ? reject(error) : resolve(stdout)));
-    });
-    return [...lcov.matchAll(/^SF:(.+)$/gm)].map(m => m[1].replaceAll('\\', '/')).sort();
+    const { stdout } = await promisify(execFile)(line, { cwd: project, env, shell: true });
+    return [...stdout.matchAll(/^SF:(.+)$/gm)].map(m => m[1].replaceAll('\\', '/')).sort();
   };
 
   // Whether test files count depends on the Node version, so the expected list comes from the same Node.
@@ -94,9 +95,8 @@ test('test:coverage counts the same project files as Node does by default, and n
 test('no test:coverage pattern matches an absolute path or node_modules, which Node would then count', () => {
   // Node matches a pattern against the relative and the absolute path. The run above can miss that: ** skips a
   // temporary folder with a dot folder in its path.
-  const { 'test:coverage': script } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).scripts;
   const patterns = [...script.matchAll(/--test-coverage-include="([^"]+)"/g)].map(m => m[1]);
-  const matched = (path, file) => patterns.some(pattern => path.matchesGlob(file, pattern));
+  const matched = (platform, file) => patterns.some(pattern => platform.matchesGlob(file, pattern));
   for (const file of ['lab.js', 'ui/lab.js', 'test/differential/combos.mjs']) assert.ok(matched(posix, file), file);
   for (const file of ['/usr/share/nodejs/has-flag/index.cjs', '/work/lab/node_modules/dep/index.js', '../near.js', 'node_modules/dep/index.js']) {
     assert.ok(!matched(posix, file), file);
