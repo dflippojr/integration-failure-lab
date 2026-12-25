@@ -1,7 +1,10 @@
 // scripts/ci-local.mjs runs every CI job locally, keeps going after a failure and always stops the UI instance.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { execFile } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { STEPS, STOP, runGate } from '../scripts/ci-local.mjs';
 
 const pass = name => ({ name, command: 'node -e "process.exit(0)"' });
@@ -52,4 +55,38 @@ test('Ctrl+C skips the remaining steps but still stops the UI instance', async (
   assert.equal(code, 1);
   assert.deepEqual(summary, ['a: success', 'b: skipped', 'stop: success']);
   assert.equal(process.listenerCount('SIGINT'), 0);
+});
+
+// Issue #240: the Node package of Debian and Ubuntu loads modules from a system folder, and coverage counted them.
+test('test:coverage counts the same project files as Node does by default, and none outside the project', async t => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'ifl-coverage-')));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const project = join(root, 'home/project');
+  const modules = ['root.mjs', 'src/deep/part.mjs', 'test/helper.mjs', 'node_modules/dep/index.mjs', '../near.mjs', '../../system/far.mjs'];
+  const files = Object.fromEntries(modules.map(file => [file, 'export const x = 1;\n']));
+  files['test/a.test.mjs'] = `import 'node:test';\n${modules.map(file => `import '../${file}';\n`).join('')}`;
+  for (const [file, content] of Object.entries(files)) {
+    mkdirSync(dirname(join(project, file)), { recursive: true });
+    writeFileSync(join(project, file), content);
+  }
+
+  // The script from package.json, run by this Node, not as a part of this test run.
+  const { 'test:coverage': script } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).scripts;
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  delete env.NODE_V8_COVERAGE;
+  const counted = async command => {
+    const line = `${command.replace(/^node /, `"${process.execPath}" `)} --test-reporter=lcov`;
+    const lcov = await new Promise((resolve, reject) => {
+      execFile(line, { cwd: project, env, shell: true }, (error, stdout) => (error ? reject(error) : resolve(stdout)));
+    });
+    return [...lcov.matchAll(/^SF:(.+)$/gm)].map(m => m[1].replaceAll('\\', '/')).sort();
+  };
+
+  // Whether test files count depends on the Node version, so the expected list comes from the same Node.
+  const [byDefault, byScript] = await Promise.all([counted('node --test --experimental-test-coverage'), counted(script)]);
+  const outside = ['../../system/far.mjs', '../near.mjs'];
+  assert.deepEqual(byDefault.filter(file => file.startsWith('../')), outside);
+  assert.ok(byDefault.includes('root.mjs') && byDefault.includes('src/deep/part.mjs'));
+  assert.deepEqual(byScript, byDefault.filter(file => !outside.includes(file)));
 });
