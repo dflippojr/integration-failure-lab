@@ -8,18 +8,17 @@ import { SCENARIOS, RECORDING_IDS } from './scenarios.js';
 
 // Loads a file that the first visit does not need, once for every mount. A failed load can be repeated, at a new address:
 // older Chromium never asks again for one that failed (#236). What the file imports itself keeps its plain address.
-function lazy(file, load) {
+function lazy(retryAddress, load) {
   let module;
-  let failures = 0;
   return () => module ??= load().catch(error => {
     module = null;
-    load = () => import(`${file}?${++failures}`);
+    load = () => import(retryAddress += 1); // ?1, ?11, ...
     throw error;
   });
 }
-const loadRecordings = lazy('./executed.js', () => import('./executed.js'));
-const loadCases = lazy('./detective.js', () => import('./detective.js'));
-const loadStorm = lazy('./storm.js', () => import('./storm.js'));
+const loadRecordings = lazy('./executed.js?', () => import('./executed.js'));
+const loadCases = lazy('./detective.js?', () => import('./detective.js'));
+const loadStorm = lazy('./storm.js?', () => import('./storm.js'));
 
 // storm.js: the scenarios with an overloaded service, and the run() that plays them. Loads when one of them is opened.
 let storm;
