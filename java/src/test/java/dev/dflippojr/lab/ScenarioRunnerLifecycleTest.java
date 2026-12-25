@@ -225,7 +225,7 @@ class ScenarioRunnerLifecycleTest {
 
     /** An overloaded run has more threads and more work queued, and must end its scheduler all the same (#238). */
     @Test
-    void aFailureInTheMiddleOfAStormStopsWorkersAndQueuedRequests() throws Exception {
+    void aFailureMidStormStopsTheScheduler() throws Exception {
         // E1's producer task schedules the outage, then the other clients' requests: the fourth of those fails.
         Harness harness = new Harness(FIRST_ONLY, 200).failWorkerSchedule(5);
         harness.scenario = Scenario.fromMap(Map.of("id", "lifecycle",
