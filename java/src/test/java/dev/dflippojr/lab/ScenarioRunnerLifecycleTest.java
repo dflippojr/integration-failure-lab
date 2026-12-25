@@ -235,6 +235,7 @@ class ScenarioRunnerLifecycleTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageStartingWith("Scenario lifecycle: producer emission of E1 (ClaimSubmitted) failed")
                 .rootCause().isInstanceOf(IllegalStateException.class).hasMessage("injected task failure"));
+        assertThat(harness.threadsAsked).as("one thread for each event and client").isEqualTo(3 + 12);
         harness.assertStopped();
     }
 
@@ -261,6 +262,8 @@ class ScenarioRunnerLifecycleTest {
         /** Schedule calls the scheduler itself refused. */
         final AtomicInteger rejected = new AtomicInteger();
         final ScheduledThreadPoolExecutor scheduler;
+        /** The threads the run asked for; the scheduler has one all the same. */
+        int threadsAsked;
         boolean terminatedByRunner;
         int queuedAfterRun = -1;
         long completedAfterRun = -1;
@@ -370,7 +373,8 @@ class ScenarioRunnerLifecycleTest {
                         .withProperty("local.server.port", String.valueOf(server.getAddress().getPort()));
                 ScenarioRunner runner = new ScenarioRunner(new ClaimStore(), new RunContext(), props, env) {
                     @Override
-                    ScheduledExecutorService newDeliveryScheduler() {
+                    ScheduledExecutorService newDeliveryScheduler(int threads) {
+                        threadsAsked = threads;
                         return scheduler;
                     }
 

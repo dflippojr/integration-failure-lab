@@ -73,8 +73,8 @@ class ScenarioRunnerStartupTest {
         /** Setup timers that have fired and returned. Guarded by {@code lock}. */
         private int fired;
 
-        StallingScheduler(Trace trace) {
-            super(4);
+        StallingScheduler(int threads, Trace trace) {
+            super(threads);
             this.trace = trace;
         }
 
@@ -132,8 +132,8 @@ class ScenarioRunnerStartupTest {
         ScenarioRunner stalledSetupRunner(ClaimStore store, RunContext context, LabProperties props, Environment env) {
             return new ScenarioRunner(store, context, props, env) {
                 @Override
-                ScheduledExecutorService newDeliveryScheduler() {
-                    return new StallingScheduler(context.current().trace());
+                ScheduledExecutorService newDeliveryScheduler(int threads) {
+                    return new StallingScheduler(threads, context.current().trace());
                 }
             };
         }

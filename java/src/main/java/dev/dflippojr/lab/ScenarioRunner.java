@@ -98,9 +98,10 @@ public class ScenarioRunner {
         RunContext.Run run = context.begin(scenario, trace, store.reset());
 
         Scenario.Overload overload = scenario.failures().overload();
-        // An overloaded service holds the requests of all its clients at once, each on a thread of its own here.
-        ScheduledExecutorService scheduler = overload == null ? newDeliveryScheduler()
-                : Executors.newScheduledThreadPool(ClaimEvent.sequence().size() + overload.clients());
+        // Three independent HTTP attempts plus capacity for emissions and retry timers. An overloaded service holds the
+        // requests of all its clients at once, each on a thread of its own here.
+        ScheduledExecutorService scheduler = newDeliveryScheduler(overload == null ? 4
+                : ClaimEvent.sequence().size() + overload.clients());
         Delivery delivery = new Delivery(client, scenario, timeouts, trace, run, scheduler);
         run.attach(delivery);
         if (overload != null) run.attach(new ServiceLoad(overload, delivery, trace, props));
@@ -153,9 +154,9 @@ public class ScenarioRunner {
         return result;
     }
 
-    ScheduledExecutorService newDeliveryScheduler() {
-        // Three independent HTTP attempts plus capacity for emissions and retry timers.
-        return Executors.newScheduledThreadPool(4);
+    /** The scheduler of every run, which the run ends. A seam for tests. */
+    ScheduledExecutorService newDeliveryScheduler(int threads) {
+        return Executors.newScheduledThreadPool(threads);
     }
 
     /**
