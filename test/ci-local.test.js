@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, posix, win32 } from 'node:path';
 import { STEPS, STOP, runGate } from '../scripts/ci-local.mjs';
 
 const pass = name => ({ name, command: 'node -e "process.exit(0)"' });
@@ -89,4 +89,17 @@ test('test:coverage counts the same project files as Node does by default, and n
   assert.deepEqual(byDefault.filter(file => file.startsWith('../')), outside);
   assert.ok(byDefault.includes('root.mjs') && byDefault.includes('src/deep/part.mjs'));
   assert.deepEqual(byScript, byDefault.filter(file => !outside.includes(file)));
+});
+
+test('no test:coverage pattern matches an absolute path or node_modules, which Node would then count', () => {
+  // Node matches a pattern against the relative and the absolute path. The run above can miss that: ** skips a
+  // temporary folder with a dot folder in its path.
+  const { 'test:coverage': script } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).scripts;
+  const patterns = [...script.matchAll(/--test-coverage-include="([^"]+)"/g)].map(m => m[1]);
+  const matched = (path, file) => patterns.some(pattern => path.matchesGlob(file, pattern));
+  for (const file of ['lab.js', 'ui/lab.js', 'test/differential/combos.mjs']) assert.ok(matched(posix, file), file);
+  for (const file of ['/usr/share/nodejs/has-flag/index.cjs', '/work/lab/node_modules/dep/index.js', '../near.js', 'node_modules/dep/index.js']) {
+    assert.ok(!matched(posix, file), file);
+  }
+  for (const file of [String.raw`C:\lab\node_modules\dep\index.js`, String.raw`..\near.js`]) assert.ok(!matched(win32, file), file);
 });

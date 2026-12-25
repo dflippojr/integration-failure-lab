@@ -6,7 +6,7 @@
   "scripts": {
     "test": "node --test",
     "lint": "eslint .",
-    "test:coverage": "node --test --experimental-test-coverage --test-coverage-lines=97 --test-coverage-branches=92",
+    "test:coverage": "node --test --experimental-test-coverage --test-coverage-include=\"*\" --test-coverage-include=\"!(|*:|node_modules)/**\" --test-coverage-lines=97 --test-coverage-branches=92",
     "ci:local": "node scripts/ci-local.mjs",
     "build": "node scripts/build.mjs",
     "ui:start": "node checks/ui-instance.mjs start",
