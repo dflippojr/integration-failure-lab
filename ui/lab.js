@@ -6,14 +6,19 @@
 import { run, judge, suggestSafeguards, dollars, BACKOFFS, CLAIM_ID, DEFAULT_SAFEGUARDS, EVENT_TYPES, EXPECTED_RECORD, RETRY_LIMITS, TIMING } from './engine.js';
 import { SCENARIOS, RECORDING_IDS } from './scenarios.js';
 
-let recordings;
-function loadRecordings() {
-  recordings ??= import('./executed.js').then(module => module.EXECUTED).catch(error => {
-    recordings = null; // Failed loads can be retried; successful loads persist across mounts.
+// Loads a file that the first visit does not need, once for every mount. A failed load can be repeated, at a new address:
+// older Chromium never asks again for one that failed (#236). What the file imports itself keeps its plain address.
+function lazy(retryAddress, load) {
+  let module;
+  return () => module ??= load().catch(error => {
+    module = null;
+    load = () => import(retryAddress += 1); // ?1, ?11, ...
     throw error;
   });
-  return recordings;
 }
+const loadRecordings = lazy('./executed.js?', () => import('./executed.js'));
+const loadCases = lazy('./detective.js?', () => import('./detective.js'));
+const loadStorm = lazy('./storm.js?', () => import('./storm.js'));
 
 // storm.js: the scenarios with an overloaded service, and the run() that plays them. Loads when one of them is opened.
 let storm;
@@ -47,9 +52,7 @@ function savePref(key, value) {
 
 const SIM_NOTE = `Simulated in your browser with synthetic data on a virtual clock (${TIMING.timeoutMs / 1000} s ack timeout, ${TIMING.latencyMs} ms delivery). Not a real payer or claims system.`;
 
-function executedResult(id, executed) {
-  const x = executed[id];
-  if (!x) return null;
+function executedResult(x) {
   const verdict = judge(x.record, { dlq: x.dlq, buffered: x.buffered });
   const note = `Recorded from a real run: Spring Boot ${x.runtime.springBoot} on Java ${x.runtime.java.split('+')[0]}, ${x.runtime.transport}. `
     + `It ran at ${scaleText(x.timing.timeScale)} of the simulation's timings (${x.timing.timeoutMs} ms ack timeout, ${x.timing.backoffBaseMs} ms backoff base), replayed here. Synthetic data.`;
@@ -229,7 +232,7 @@ export function mountLab(root, { headingLevel = 3, scenario } = {}) {
   function renderDetective(focus) {
     header.replaceChildren(h('p', { class: 'ifl-kicker' }, 'Detective'), modeSwitch());
     body.replaceChildren();
-    void whenLoaded('cases', () => import('./detective.js'), ({ detective }) =>
+    void whenLoaded('cases', loadCases, ({ detective }) =>
       detective({ h, traceRow, traceBox, recordTable, recordRows, subHeading, level, body, output })(0, focus ? undefined : null),
     () => render(undefined, true), focus);
   }
@@ -277,7 +280,7 @@ export function mountLab(root, { headingLevel = 3, scenario } = {}) {
     output.hidden = true;
     if (s.lesson) fillGuided(s, about, actions);
     // The rest of the scenario comes in around the chips and Previous/Next, which stay usable and keep the focus.
-    else void whenLoaded('scenario', () => import('./storm.js'), loaded => {
+    else void whenLoaded('scenario', loadStorm, loaded => {
       storm = loaded;
       Object.assign(TONE, storm.TONES);
       fillGuided(storm.STORMS[s.id], about, actions);
@@ -317,10 +320,9 @@ export function mountLab(root, { headingLevel = 3, scenario } = {}) {
     status.hidden = false;
     status.replaceChildren('Loading recorded replay...');
     try {
-      const executed = await loadRecordings();
+      const module = await loadRecordings();
       if (state.pending !== request) return;
-      const result = executedResult(s.id, executed);
-      if (!result) throw new Error('Recording unavailable');
+      const result = executedResult(module.EXECUTED[s.id]); // throws for a missing recording, which counts as unavailable
       status.hidden = true;
       play(result, s.lesson, result.note);
     } catch {

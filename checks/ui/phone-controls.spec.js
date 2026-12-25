@@ -56,7 +56,7 @@ test('phone hit areas, gaps and select text survive rotation and narrow forms', 
       await touchGeometry(page);
     }
     await page.getByRole('button', { name: /^1a:/ }).click();
-    await page.route('**/executed.js', route => route.fulfill({ status: 503, body: 'Synthetic unavailable recording' }));
+    await page.route('**/executed.js*', route => route.fulfill({ status: 503, body: 'Synthetic unavailable recording' }));
     await page.getByRole('button', { name: 'Executed: Java / Spring', exact: true }).click();
     await page.getByRole('button', { name: 'Replay real run', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Retry replay', exact: true })).toBeVisible();
@@ -78,6 +78,6 @@ test('phone hit areas, gaps and select text survive rotation and narrow forms', 
     await page.getByRole('button', { name: 'Run', exact: true }).click();
     await expect(page.locator('.ifl-final-state')).toBeVisible();
     await touchGeometry(page);
-    await page.unroute('**/executed.js');
+    await page.unroute('**/executed.js*');
   }
 });

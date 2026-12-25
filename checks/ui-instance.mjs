@@ -96,7 +96,9 @@ if (command === 'stop') {
       server.close(() => { clean(); process.exit(0); });
       return;
     }
-    const name = req.url === '/' ? 'index.html' : req.url?.slice(1);
+    // The page asks again for a file that failed with a query on its address (#236); the name alone picks the file.
+    const path = req.url?.split('?')[0];
+    const name = path === '/' ? 'index.html' : path?.slice(1);
     if (!assets.includes(name)) { res.writeHead(404); res.end('Not found'); return; }
     res.setHeader('Content-Type', types[name.slice(name.lastIndexOf('.'))]);
     res.end(readFileSync(join(data, name)));
