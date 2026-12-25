@@ -223,6 +223,21 @@ class ScenarioRunnerLifecycleTest {
         harness.assertStopped();
     }
 
+    /** An overloaded run has more threads and more work queued, and must end its scheduler all the same (#238). */
+    @Test
+    void aFailureInTheMiddleOfAStormStopsWorkersAndQueuedRequests() throws Exception {
+        // E1's producer task schedules the outage, then the other clients' requests: the fourth of those fails.
+        Harness harness = new Harness(FIRST_ONLY, 200).failWorkerSchedule(5);
+        harness.scenario = Scenario.fromMap(Map.of("id", "lifecycle",
+                "failures", Map.of("overload", Map.of("event", "ClaimSubmitted", "clients", 12, "capacity", 3))));
+        harness.limit = Duration.ofSeconds(5);
+        harness.run(run -> assertThatThrownBy(run)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageStartingWith("Scenario lifecycle: producer emission of E1 (ClaimSubmitted) failed")
+                .rootCause().isInstanceOf(IllegalStateException.class).hasMessage("injected task failure"));
+        harness.assertStopped();
+    }
+
     /** The limit follows lab.time-scale, so every accepted differential scale can finish its longest run (#218). */
     @ParameterizedTest(name = "scale {0}: {1} s")
     @CsvSource({"0.005, 30", "0.25, 30", "0.5, 60", "1, 120"})
@@ -237,6 +252,7 @@ class ScenarioRunnerLifecycleTest {
         final AtomicReference<Thread> worker = new AtomicReference<>();
         final List<Long> sendAtMs;
         final int status;
+        Scenario scenario = Scenario.fromMap(Map.of("id", "lifecycle"));
         Duration limit = Duration.ofSeconds(30);
         int failingWorkerSchedule;
         RuntimeException injectedFailure;
@@ -363,7 +379,6 @@ class ScenarioRunnerLifecycleTest {
                         return Harness.this.scenarioLimit();
                     }
                 };
-                Scenario scenario = Scenario.fromMap(Map.of("id", "lifecycle"));
                 try {
                     expectation.check(() -> runner.run(scenario));
                 } finally {
