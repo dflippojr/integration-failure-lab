@@ -75,7 +75,7 @@ jobs:
           ./mvnw -B -q dependency:copy-dependencies -DincludeScope=test -DoutputDirectory=target/test-dependency
       - name: Scan with SonarCloud
         if: steps.token.outputs.available == 'true'
-        uses: SonarSource/sonarqube-scan-action@v8
+        uses: SonarSource/sonarqube-scan-action@v9
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
         with:
